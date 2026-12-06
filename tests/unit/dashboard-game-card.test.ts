@@ -53,7 +53,7 @@ describe("DashboardGameCard", () => {
     expect(html).toContain('data-dashboard-playtime-summary="playtime"');
     expect(html).toContain("Played");
     expect(html).toContain("10m");
-    expect(html).toContain("Progress");
+    expect(html).toContain("Est. time used");
     expect(html).toContain("8%");
     expect(html).toContain("Remaining");
     expect(html).toContain("1.8h");
@@ -116,12 +116,12 @@ describe("DashboardGameCard", () => {
     expect(html).toContain("10,000,000");
     expect(summaryIndex).toBeGreaterThan(-1);
     expect(html).toContain("Played");
-    expect(html).toContain("Progress");
+    expect(html).toContain("Est. time used");
     expect(html).not.toContain('aria-expanded="false"');
     expect(html).not.toContain("Show play time details");
     expect(html).not.toContain("Play time");
     expect(html).not.toContain('data-dashboard-playtime-metrics="playtime"');
-    expect(html).not.toContain("Saved estimate");
+    expect(html).toContain("Game-specific estimate");
     expect(html).not.toContain("Steam App 227580");
     expect(html).not.toContain("Queue priority 58");
     expect(html).toContain("Open");

@@ -1,5 +1,5 @@
 import type { GameStatus } from "./constants";
-import { isQueueEligible } from "./queue";
+import { FORCED_NEXT_RANK, isQueueEligible } from "./queue";
 import type { AppSettings, GameSummary } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -58,12 +58,28 @@ export function getRotationFillCandidates<T extends RotationFillGame>(
 ) {
   const now = options.now ?? new Date();
   const openSlots = getOpenRotationSlots(games, settings);
-  const limit = options.limit ?? openSlots;
-  if (openSlots <= 0 || limit <= 0) return [];
-  return games
-    .filter((game) => isRotationFillCandidate(game, now))
-    .sort(compareByQueueRank)
-    .slice(0, limit);
+  const limit = Math.min(openSlots, options.limit ?? openSlots);
+  const pool = games.filter((game) => isRotationFillCandidate(game, now)).sort(compareByQueueRank);
+  const slotCounts = new Map<RotationFillGame["backlogSlot"], number>();
+  const count = (game: T) => slotCounts.get(game.backlogSlot) ?? 0;
+  for (const game of games) {
+    if (game.currentRotation) slotCounts.set(game.backlogSlot, count(game) + 1);
+  }
+
+  const picks: T[] = [];
+  while (picks.length < limit && pool.length) {
+    // Respect locked positions. Within the unlocked prefix, queue order breaks ties.
+    let best = 0;
+    if (!pool[0].queueLocked && pool[0].queueRank !== FORCED_NEXT_RANK) {
+      for (let i = 1; i < pool.length && !pool[i].queueLocked; i++) {
+        if (count(pool[i]) < count(pool[best])) best = i;
+      }
+    }
+    const [pick] = pool.splice(best, 1);
+    picks.push(pick);
+    slotCounts.set(pick.backlogSlot, count(pick) + 1);
+  }
+  return picks;
 }
 
 export function isRotationFillCandidate(game: RotationFillGame, now: Date = new Date()) {

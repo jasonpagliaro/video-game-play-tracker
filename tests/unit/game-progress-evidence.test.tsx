@@ -39,14 +39,14 @@ describe("GameProgressEvidence", () => {
     expect(html).toContain("Steam and progress");
     expect(html).toContain("Playtime");
     expect(html).toContain("45m");
-    expect(html).toContain("Progress");
+    expect(html).toContain("Estimated time used");
     expect(html).toContain("38%");
     expect(html).toContain("Remaining");
     expect(html).toContain("1.3h");
     expect(html).toContain("Typical finish");
     expect(html).toContain("2.0h");
     expect(html).toContain("Estimate basis");
-    expect(html).toContain("Saved estimate");
+    expect(html).toContain("Game-specific estimate");
     expect(html).toContain("Deck experience");
     expect(html).toContain("Excellent Deck fit");
     expect(html).toContain("Steam");

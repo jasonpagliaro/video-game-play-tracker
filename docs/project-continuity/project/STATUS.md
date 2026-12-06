@@ -20,6 +20,10 @@ The continuity install is documentation and validation only. It does not change 
 
 ## Recently Completed
 
+- App requests that can increase rotation membership or change the cap now take a per-user Postgres transaction lock before checking capacity. An isolated database test overlapped two requests for the last slot and verified one addition, rejection of a stale swap, a valid swap and the limit-lowering guard.
+- Cards identify game-specific and rough category estimates and label the percentage as estimated time used. Open-ended games remain ongoing even when saved hours exist.
+- Brief playtime no longer assigns Short. Existing automatically inferred categories refresh through sync or reclassification. Fill considers the active mix and earlier picks, breaking ties by queue order and honoring locked positions and explicit Force Next selections.
+
 - Updated active dashboard Steam handoff actions so the Install and Launch buttons reflect the tracker's installed state.
 - Changed the dashboard Library metric to show active queue count over total library count and added a compact progress meter toward an empty queue.
 - Installed the Project Continuity System MVP file set.
@@ -32,6 +36,8 @@ The continuity install is documentation and validation only. It does not change 
 See [ranked proposals](PROPOSED_CHANGES.md).
 
 ## Requirements audit
+
+The table below records the pre-change baseline. The implemented follow-up is recorded under Recently Completed.
 
 On December 6, 2026, Vercel reported the audited application revision `ad57bf5` READY in production. The public root redirected to a working login page. Private account data, scheduled job execution and physical Deck behavior were not observed live.
 

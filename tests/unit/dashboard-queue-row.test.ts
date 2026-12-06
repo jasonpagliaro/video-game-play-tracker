@@ -60,7 +60,7 @@ describe("DashboardQueueRow", () => {
     expect(html).toContain('data-dashboard-playtime-summary="playtime"');
     expect(html).toContain("Played");
     expect(html).toContain("45m");
-    expect(html).toContain("Progress");
+    expect(html).toContain("Est. time used");
     expect(html).toContain("38%");
     expect(html).toContain("Remaining");
     expect(html).toContain("1.3h");
@@ -68,7 +68,7 @@ describe("DashboardQueueRow", () => {
     expect(html).not.toContain("Show play time details");
     expect(html).not.toContain("Play time");
     expect(html).not.toContain('data-dashboard-playtime-metrics="playtime"');
-    expect(html).not.toContain("Saved estimate");
+    expect(html).toContain("Game-specific estimate");
     expect(html).toContain("Open");
     expect(html).toContain("Steam");
     expect(html).not.toContain("Steam header artwork");

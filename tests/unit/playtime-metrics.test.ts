@@ -18,7 +18,7 @@ describe("playtime metrics", () => {
       remaining: "3.3h",
       progress: "19%",
       lastPlayed: "-",
-      basis: "Category estimate",
+      basis: "Rough category estimate",
     });
   });
 
@@ -53,7 +53,7 @@ describe("playtime metrics", () => {
     expect(metrics.remaining).toBe("1.3h");
     expect(metrics.progress).toBe("38%");
     expect(metrics.lastPlayed).toBe("Jun 20, 2026");
-    expect(metrics.basis).toBe("Saved estimate");
+    expect(metrics.basis).toBe("Game-specific estimate");
   });
 
   it("keeps progress uncapped once played time meets the estimate", () => {
@@ -68,13 +68,13 @@ describe("playtime metrics", () => {
     expect(metrics.typicalFinish).toBe("2.0h");
     expect(metrics.remaining).toBe("At / over estimate");
     expect(metrics.progress).toBe("125%");
-    expect(metrics.basis).toBe("Saved estimate");
+    expect(metrics.basis).toBe("Game-specific estimate");
   });
 
   it("treats open-ended completion types as ongoing instead of blank", () => {
     const metrics = getPlaytimeMetrics({
       playtimeMinutes: 600,
-      estimatedHours: null,
+      estimatedHours: 20,
       lastPlayed: null,
       backlogSlot: "parking_lot",
       completionType: "live_service",

@@ -76,13 +76,13 @@ function getEstimate(source: PlaytimeMetricSource): {
   basis: string;
   openEnded: boolean;
 } {
-  const savedEstimateMinutes = getEstimateMinutes(source.estimatedHours);
-  if (savedEstimateMinutes != null) {
-    return { minutes: savedEstimateMinutes, basis: "Saved estimate", openEnded: false };
-  }
-
   if (source.completionType && OPEN_ENDED_COMPLETION_TYPES.includes(source.completionType)) {
     return { minutes: null, basis: "Open-ended type", openEnded: true };
+  }
+
+  const savedEstimateMinutes = getEstimateMinutes(source.estimatedHours);
+  if (savedEstimateMinutes != null) {
+    return { minutes: savedEstimateMinutes, basis: "Game-specific estimate", openEnded: false };
   }
 
   const fallbackHours =
@@ -91,7 +91,7 @@ function getEstimate(source: PlaytimeMetricSource): {
   const fallbackEstimateMinutes = getEstimateMinutes(fallbackHours);
 
   if (fallbackEstimateMinutes != null) {
-    return { minutes: fallbackEstimateMinutes, basis: "Category estimate", openEnded: false };
+    return { minutes: fallbackEstimateMinutes, basis: "Rough category estimate", openEnded: false };
   }
 
   return { minutes: null, basis: "No estimate", openEnded: false };

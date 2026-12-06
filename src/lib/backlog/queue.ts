@@ -2,6 +2,8 @@ import { BACKLOG_SLOTS, COMPLETION_TYPES, INTEREST_LABELS, SLOT_LABELS } from ".
 import type { QueueCandidate, QueueExplanation } from "./types";
 
 export const MAX_CONSECUTIVE_QUEUE_SLOT = 3;
+// Lower than the first ordinary rank. An explicit re-sort replaces this preference.
+export const FORCED_NEXT_RANK = 1;
 
 export const QUEUE_RULES = {
   rankStep: 1000,
@@ -242,7 +244,7 @@ export function forceNextInQueue(
 
   return [targetQueued, ...rest].map((game, index) => ({
     ...game,
-    queueRank: (index + 1) * rankStep,
+    queueRank: index === 0 ? FORCED_NEXT_RANK : (index + 1) * rankStep,
   }));
 }
 

@@ -59,6 +59,23 @@ function game(overrides: Partial<GameSummary> = {}): GameSummary {
 }
 
 describe("rotation fill", () => {
+  it("balances each pick against active games and earlier picks", () => {
+    const games = [
+      game({ id: "active", currentRotation: true, queueRank: null }),
+      game({ id: "another-action", queueRank: 1000 }),
+      game({ id: "puzzle", backlogSlot: "puzzle", queueRank: 2000 }),
+      game({ id: "another-puzzle", backlogSlot: "puzzle", queueRank: 3000 }),
+      game({ id: "story", backlogSlot: "narrative", queueRank: 4000 }),
+    ];
+    const settings = { ...defaultSettings(), maxActiveRotationCount: 3 };
+    expect(getRotationFillCandidates(games, settings, { limit: 5 }).map(g => g.id)).toEqual(["puzzle", "story"]);
+    games[1].queueLocked = true;
+    expect(getRotationFillCandidates(games, settings).map(g => g.id)).toEqual(["another-action", "puzzle"]);
+    games[1].queueLocked = false;
+    games[1].queueRank = 1;
+    expect(getRotationFillCandidates(games, settings)[0].id).toBe("another-action");
+  });
+
   it("selects queued candidates by queue order up to active capacity", () => {
     const settings = { ...defaultSettings(), maxActiveRotationCount: 3 };
     const candidates = getRotationFillCandidates(

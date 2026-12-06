@@ -26,6 +26,9 @@ export function DashboardPlaytimeSummary({
           <span className="truncate font-mono text-[12px] leading-tight text-foreground">{chip.value}</span>
         </span>
       ))}
+      {metrics.progress !== "-" && (
+        <span className="col-span-full text-xs text-muted-foreground">{metrics.basis} · {metrics.typicalFinish} total</span>
+      )}
     </div>
   );
 }
@@ -35,7 +38,7 @@ function getSummaryChips(metrics: ReturnType<typeof getPlaytimeMetrics>) {
   const estimateMet = metrics.remaining === "At / over estimate";
 
   if (metrics.progress !== "-") {
-    chips.push({ label: "Progress", value: estimateMet ? "100%+" : metrics.progress });
+    chips.push({ label: "Est. time used", value: metrics.progress });
   }
 
   if (metrics.remaining === "Ongoing") {

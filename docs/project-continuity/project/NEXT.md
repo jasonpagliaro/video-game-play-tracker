@@ -2,7 +2,7 @@
 
 ## Recommended Next Action
 
-Start with the rotation-cap proposal in [the ranked backlog](PROPOSED_CHANGES.md). Exercise two independent transactions competing for the final slot in an isolated Postgres database. Use the result to scope the first implementation change.
+The three selected improvements are implemented. The next proposed feature is achievement refresh, with unavailable or private results preserving prior evidence. See the [ranked backlog](PROPOSED_CHANGES.md).
 
 ## Current Work Mode
 

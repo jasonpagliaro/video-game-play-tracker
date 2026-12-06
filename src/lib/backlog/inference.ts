@@ -141,11 +141,9 @@ export function inferBacklogSlot(input: {
   if (includesAny(text, narrativeTerms)) return "narrative";
   if (includesAny(text, actionTerms)) return "action";
   if (includesAny(text, coopTerms)) return "coop";
-  if ((input.playtimeMinutes ?? 0) > 0 && (input.playtimeMinutes ?? 0) < 180) {
-    return "short";
-  }
+  if (input.tags?.some((tag) => tag.trim().toLowerCase() === "short")) return "short";
   if (OPEN_ENDED_COMPLETION_TYPES.includes(completionType)) return "parking_lot";
-  return completionType === "unknown" ? "experimental" : "short";
+  return "experimental";
 }
 
 export function calculatePriorityScore(input: {

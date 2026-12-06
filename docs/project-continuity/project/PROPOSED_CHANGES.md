@@ -8,51 +8,6 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Proposed
 
-### Protect the last rotation slot
-
-- title: Protect the last rotation slot
-- date: 2026-12-06
-- proposer: AI
-- problem: Concurrent adds can both see capacity.
-- evidence: The SQL trigger and application count before writing. The queue lock is acquired later.
-- proposed change: Exercise concurrent add, fill, replacement and limit edits in isolated Postgres, then serialize cap-changing operations per user.
-- affected files: src/db/migrations/, src/lib/db/repository.ts
-- risk level: medium
-- rank: P1
-- input level: user required
-- acceptance criteria: Two independent requests for the last slot leave exactly one new active game. A stale replacement cannot remove another selection or exceed the cap.
-- decision: Proposed for prioritization.
-
-### Distinguish time estimates from progress
-
-- title: Distinguish time estimates from progress
-- date: 2026-12-06
-- proposer: AI
-- problem: Cards imply measured campaign progress.
-- evidence: The narrative fallback is ten hours and lifetime hours drive the percentage.
-- proposed change: Label the estimate basis on cards, support a per-title duration with provenance, and keep player-reported milestones separate.
-- affected files: src/lib/backlog/playtime-metrics.ts, src/components/dashboard/, src/components/backlog/
-- risk level: medium
-- rank: P1
-- input level: user required
-- acceptance criteria: Unknown or category-only duration is identifiable at a glance. Exceeding it never implies completion. An ongoing game can remain open-ended.
-- decision: Proposed for prioritization.
-
-### Correct classification before tuning queue balance
-
-- title: Correct classification before tuning queue balance
-- date: 2026-12-06
-- proposer: AI
-- problem: Short sessions and optional multiplayer can distort recommendations.
-- evidence: Inference checks multiplayer before campaign genres and can infer Short from under three played hours. Fill uses queue rank.
-- proposed change: Use fixtures for ambiguous campaigns and low-playtime games, then evaluate a skewed queue with locks and a partially filled rotation.
-- affected files: src/lib/backlog/inference.ts, src/lib/backlog/queue.ts, src/lib/backlog/rotation-fill.ts
-- risk level: low to medium
-- rank: P2
-- input level: user required
-- acceptance criteria: Brief play alone cannot establish duration. Manual overrides survive sync. Measure category shares in each queue quartile and verify a varied fill when alternatives exist.
-- decision: Proposed for prioritization.
-
 ### Refresh achievements without losing prior evidence
 
 - title: Refresh achievements without losing prior evidence
@@ -97,6 +52,53 @@ When an accepted item does not need a decision record, state that in the `decisi
 - input level: user required
 - acceptance criteria: Unknown official status, weak community evidence and conflicting sources have distinct card labels.
 - decision: Proposed for prioritization.
+
+## Implemented
+
+### Protect the last rotation slot
+
+- title: Protect the last rotation slot
+- date: 2026-12-06
+- proposer: AI
+- problem: Concurrent adds can both see capacity.
+- evidence: The SQL trigger and application count before writing. The queue lock is acquired later.
+- proposed change: Exercise concurrent add, fill, replacement and limit edits in isolated Postgres, then serialize cap-changing operations per user.
+- affected files: src/db/migrations/, src/lib/db/repository.ts
+- risk level: medium
+- rank: P1
+- input level: user required
+- acceptance criteria: Two independent requests for the last slot leave exactly one new active game. A stale replacement cannot remove another selection or exceed the cap.
+- decision: Implemented for the selected scope.
+
+### Distinguish time estimates from progress
+
+- title: Distinguish time estimates from progress
+- date: 2026-12-06
+- proposer: AI
+- problem: Cards imply measured campaign progress.
+- evidence: The narrative fallback is ten hours and lifetime hours drive the percentage.
+- proposed change: Display the basis for the existing per-game and fallback durations and label the percentage as estimated time used. A title-duration provider and player milestones remain separate work.
+- affected files: src/lib/backlog/playtime-metrics.ts, src/components/dashboard/, src/components/backlog/
+- risk level: medium
+- rank: P1
+- input level: user required
+- acceptance criteria: Unknown or category-only duration is identifiable at a glance. Exceeding it never implies completion. An ongoing game can remain open-ended.
+- decision: Implemented for the selected scope.
+
+### Correct classification before tuning queue balance
+
+- title: Correct classification before tuning queue balance
+- date: 2026-12-06
+- proposer: AI
+- problem: Short sessions and optional multiplayer can distort recommendations.
+- evidence: Inference checks multiplayer before campaign genres and can infer Short from under three played hours. Fill uses queue rank.
+- proposed change: Remove short-session inference and account for categories in the current rotation, respecting locked and forced choices.
+- affected files: src/lib/backlog/inference.ts, src/lib/backlog/queue.ts, src/lib/backlog/rotation-fill.ts
+- risk level: low to medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Brief play alone cannot establish duration. Manual overrides survive sync. Verify a varied fill when alternatives exist. Campaign inference and queue-tail distribution remain open audit questions.
+- decision: Implemented for the selected scope.
 
 ## Accepted
 

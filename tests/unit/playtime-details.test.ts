@@ -17,13 +17,21 @@ const baseGame: Pick<
 };
 
 describe("DashboardPlaytimeSummary", () => {
+  it("identifies a rough estimate even on the compact dashboard card", () => {
+    const html = renderToStaticMarkup(createElement(DashboardPlaytimeSummary, {
+      game: { ...baseGame, estimatedHours: null },
+    }));
+    expect(html).toContain("Rough category estimate");
+    expect(html).toContain("4.0h total");
+  });
+
   it("renders progress-oriented summary chips when an estimate exists", () => {
     const html = renderToStaticMarkup(createElement(DashboardPlaytimeSummary, { game: baseGame }));
 
     expect(html).toContain('data-dashboard-playtime-summary="playtime"');
     expect(html).toContain("Played");
     expect(html).toContain("45m");
-    expect(html).toContain("Progress");
+    expect(html).toContain("Est. time used");
     expect(html).toContain("38%");
     expect(html).toContain("Remaining");
     expect(html).toContain("1.3h");
@@ -40,7 +48,7 @@ describe("DashboardPlaytimeSummary", () => {
 
     expect(html).toContain("Played");
     expect(html).toContain("45m");
-    expect(html).not.toContain("Progress");
+    expect(html).not.toContain("Est. time used");
     expect(html).not.toContain("Remaining");
   });
 
@@ -61,7 +69,7 @@ describe("DashboardPlaytimeSummary", () => {
     expect(html).toContain("10h");
     expect(html).toContain("Status");
     expect(html).toContain("Ongoing");
-    expect(html).not.toContain("Progress");
+    expect(html).not.toContain("Est. time used");
   });
 
   it("uses clear remaining copy after the estimate is met", () => {
@@ -71,9 +79,8 @@ describe("DashboardPlaytimeSummary", () => {
       }),
     );
 
-    expect(html).toContain("Progress");
-    expect(html).toContain("100%+");
-    expect(html).not.toContain("125%");
+    expect(html).toContain("Est. time used");
+    expect(html).toContain("125%");
     expect(html).toContain("Remaining");
     expect(html).toContain("Estimate met");
     expect(html).not.toContain("At / over");

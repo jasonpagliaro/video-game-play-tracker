@@ -216,6 +216,7 @@ export async function updateGameStatus(input: {
 }) {
   if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
   return withUserDb(input.user, async (tx) => {
+    await lockRotation(tx, input.user.id);
     const settingsRow = await tx.query.appSettings.findFirst({ where: eq(appSettings.userId, input.user.id) });
     const settings = settingsRow ? mapSettings(settingsRow) : defaultSettings(input.user.id);
     const game = await tx.query.games.findFirst({
@@ -234,10 +235,7 @@ export async function updateGameStatus(input: {
       throw new Error("Rotation is full. Choose a game to remove from rotation first.");
     }
     if (patch.needsReplacement && input.replacementGameId) {
-      await tx
-        .update(games)
-        .set({ currentRotation: false, updatedAt: new Date() })
-        .where(and(eq(games.userId, input.user.id), eq(games.id, input.replacementGameId)));
+      await removeActiveReplacement(tx, input.user.id, input.replacementGameId);
       patch.currentRotation = true;
     }
     delete patch.needsReplacement;
@@ -278,6 +276,7 @@ export async function setInstalled(user: AppUser, gameId: string, installed: boo
 export async function setCurrentRotation(user: AppUser, gameId: string, currentRotation: boolean, replacementGameId?: string) {
   if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
   return withUserDb(user, async (tx) => {
+    await lockRotation(tx, user.id);
     const target = await tx.query.games.findFirst({ where: and(eq(games.userId, user.id), eq(games.id, gameId)) });
     if (!target) throw new Error("Game not found.");
     if (currentRotation) {
@@ -286,10 +285,7 @@ export async function setCurrentRotation(user: AppUser, gameId: string, currentR
       const activeCount = await getActiveCount(tx, user.id);
       if (!target.currentRotation && activeCount >= max) {
         if (!replacementGameId) throw new Error("Rotation is full. Choose a replacement first.");
-        await tx
-          .update(games)
-          .set({ currentRotation: false, updatedAt: new Date() })
-          .where(and(eq(games.userId, user.id), eq(games.id, replacementGameId)));
+        await removeActiveReplacement(tx, user.id, replacementGameId);
       }
     }
     await tx
@@ -359,6 +355,7 @@ export async function bulkUpdateGames(input: {
   }
 
   return withUserDb(input.user, async (tx) => {
+    if (input.action === "set_status") await lockRotation(tx, input.user.id);
     const selected = await tx.query.games.findMany({
       where: and(eq(games.userId, input.user.id), inArray(games.id, gameIds)),
       orderBy: [asc(games.title)],
@@ -537,6 +534,7 @@ async function reclassifyGames(user: AppUser, gameIds: string[]) {
 export async function updateSettings(user: AppUser, next: Partial<AppSettings>) {
   if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
   return withUserDb(user, async (tx) => {
+    await lockRotation(tx, user.id);
     const currentActiveCount = await getActiveCount(tx, user.id);
     const settingsRow = await tx.query.appSettings.findFirst({ where: eq(appSettings.userId, user.id) });
     const currentSettings = settingsRow ? mapSettings(settingsRow) : defaultSettings(user.id);
@@ -1044,6 +1042,7 @@ export async function sortUserQueue(user: AppUser, preset: QueueSortPreset) {
 export async function fillRotationFromQueue(user: AppUser) {
   if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
   return withUserDb(user, async (tx) => {
+    await lockRotation(tx, user.id);
     const settings = await getSettingsForUser(tx, user.id);
     const rows = await tx.query.games.findMany({
       where: eq(games.userId, user.id),
@@ -1066,6 +1065,7 @@ export async function fillRotationFromQueue(user: AppUser) {
 export async function addQueuedGameToRotation(user: AppUser, gameId: string) {
   if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
   return withUserDb(user, async (tx) => {
+    await lockRotation(tx, user.id);
     const settings = await getSettingsForUser(tx, user.id);
     const activeCount = await getActiveCount(tx, user.id);
     if (activeCount >= settings.maxActiveRotationCount) {
@@ -1145,6 +1145,20 @@ export async function markGameWontCompleteFromSuggestion(user: AppUser, gameId: 
     await insertStatusHistoryIfChanged(tx, user.id, target, "wont_complete", "Marked from rotation suggestion");
     if (target.queueRank != null) await rebalanceQueueRanks(tx, user.id);
   });
+}
+
+// Take this transaction lock before reading the count or settings. The queue lock
+// is acquired later, after rotation membership has already been decided.
+async function lockRotation(tx: Tx, userId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"video_game_play_tracker_rotation_" + userId})::bigint)`);
+}
+
+async function removeActiveReplacement(tx: Tx, userId: string, replacementId: string) {
+  const [removed] = await tx.update(games)
+    .set({ currentRotation: false, updatedAt: new Date() })
+    .where(and(eq(games.userId, userId), eq(games.id, replacementId), eq(games.currentRotation, true)))
+    .returning({ id: games.id });
+  if (!removed) throw new Error("That replacement is no longer active. Choose an active game.");
 }
 
 async function getActiveCount(tx: Tx, userId: string) {

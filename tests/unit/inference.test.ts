@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 import { inferBacklogSlot, inferCompletionType } from "@/lib/backlog/inference";
 
 describe("deterministic game classification", () => {
+  it("requires duration evidence before assigning Short", () => {
+    const unknown = { title: "Unclassified title", playtimeMinutes: 17 };
+    expect(inferBacklogSlot(unknown)).toBe("experimental");
+    expect(inferBacklogSlot({ ...unknown, tags: ["Short"] })).toBe("short");
+  });
+
   it("uses known-title overrides for open-ended examples", () => {
     expect(inferCompletionType({ title: "Arc Raiders" })).toBe("live_service");
     expect(inferCompletionType({ title: "Helldivers 2" })).toBe("live_service");

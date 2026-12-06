@@ -186,7 +186,7 @@ describe("queue balancing", () => {
     const ranked = forceNextInQueue(queue, game("manual", "strategy"));
 
     expect(ranked.map((item) => [item.id, item.queueRank, item.queueLocked])).toEqual([
-      ["manual", 1000, false],
+      ["manual", 1, false],
       ["locked", 2000, true],
       ["a", 3000, false],
       ["b", 4000, false],

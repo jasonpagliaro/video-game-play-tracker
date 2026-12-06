@@ -45,7 +45,7 @@ export function GameProgressEvidence({ game }: { game: GameProgressEvidenceGame 
         </CardHeader>
         <CardContent className="grid gap-2 text-sm">
           <Detail label="Playtime" value={metrics.played} />
-          <Detail label="Progress" value={metrics.progress} />
+          <Detail label="Estimated time used" value={metrics.progress} />
           <Detail label="Remaining" value={metrics.remaining} />
           <Detail label="Typical finish" value={metrics.typicalFinish} />
           <Detail label="Estimate basis" value={metrics.basis} />
