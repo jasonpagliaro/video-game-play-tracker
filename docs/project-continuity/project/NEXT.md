@@ -2,11 +2,11 @@
 
 ## Recommended Next Action
 
-For the next nontrivial project change, start by reading `AGENTS.md` and the continuity files listed there. Work inside the requested app scope, then update any changed continuity facts and run `npm run continuity:check` before finishing.
+Start with the rotation-cap proposal in [the ranked backlog](PROPOSED_CHANGES.md). Exercise two independent transactions competing for the final slot in an isolated Postgres database. Use the result to scope the first implementation change.
 
 ## Current Work Mode
 
-Normal app maintenance with continuity tracking. The self-improvement queue is active but empty.
+The December audit is complete. Product changes remain proposals until selected.
 
 ## Boundaries
 

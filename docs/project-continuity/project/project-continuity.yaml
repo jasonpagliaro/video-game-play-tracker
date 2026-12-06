@@ -8,7 +8,7 @@ repository:
   provider: github
   name: jasonpagliaro/video-game-play-tracker
   url: git@github.com:jasonpagliaro/video-game-play-tracker.git
-  local_path: /Users/jason/Projects/video-game-play-tracker
+  local_path: .  # Relative to the Git checkout root on each host.
 
 install:
   target: video-game-play-tracker

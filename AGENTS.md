@@ -4,6 +4,12 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
+## Game Backlog Manager workspace
+
+On Windows, if the Microsoft Store alias prevents the continuity script from starting through npm, run the same validator with `python scripts/validate_continuity_pack.py`.
+
+Use the repository as the technical source of truth for the existing app. Use chats for requests, screenshots and discussion. Maintain product intent in PURPOSE, verified behavior and known issues in STATUS, ranked improvements in PROPOSED_CHANGES and accepted architectural decisions in DECISIONS. NEXT points to the first actionable proposal. Codex traces the relevant entry points and tests before implementing a selected change. Audit findings remain proposals until selected.
+
 ## Publish and Deployment Follow-Through
 
 When implementation work is complete in this repository, automatically finish the loop unless the user explicitly says not to:

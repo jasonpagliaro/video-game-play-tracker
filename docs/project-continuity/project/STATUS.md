@@ -29,4 +29,20 @@ The continuity install is documentation and validation only. It does not change 
 
 ## Active Improvement Queue
 
-No active proposed improvements are recorded yet.
+See [ranked proposals](PROPOSED_CHANGES.md).
+
+## Requirements audit
+
+On December 6, 2026, Vercel reported the audited application revision `ad57bf5` READY in production. The public root redirected to a working login page. Private account data, scheduled job execution and physical Deck behavior were not observed live.
+
+| Area | What exists | Finding |
+| --- | --- | --- |
+| Queue balance | `queue.ts` ranks the full movable queue using category shares, recent repeats, interest and priority. Tests cover skew, forced runs and locked positions. | Target proportions exclude locked games while placed counts include them. Rotation fill takes the next eligible ranks without evaluating the mix already active. |
+| Rotation cap | Default five, configurable. Application checks and a Postgres trigger enforce ordinary additions. Settings guard against lowering the limit below the active count. Full rotations support manual swaps. The screenshot contains three members and two suggestions. | The trigger counts active rows without per-user serialization. Competing transactions can both observe the last slot as available. This risk was identified in code. Adding a game can also mark it installed before any device confirms installation. |
+| Steam sync | Manual and scheduled refresh import ownership, new titles, playtime and store metadata. An empty library result preserves existing ownership. Manual classification flags survive refresh. | Achievement data can come from CSV, but Steam refresh does not fetch it. Production cron configuration is daily even when the selected interval is shorter. |
+| Completion time | Saved hours take precedence over fixed slot/type estimates. Death Stranding showed 1.2h played and 8.8h remaining, consistent with the ten-hour narrative default. | No title-specific duration import was found. A category fallback can look like a precise game-specific prediction. |
+| Progress | Status history, skip limits and parked reassessment exist. Valheim showed 732h and Ongoing. | Numeric progress divides lifetime hours by estimated duration and can exceed 100%. A saved estimate takes precedence even for an open-ended type. Milestones and check-ins have database tables but no complete player workflow. |
+| Classification | Titles, store tags, genres and overrides feed type and slot inference. Players can correct either field. Against the Storm showed Needs Type and Short after 17 minutes. | When genre rules miss, brief playtime alone can select Short. A multiplayer tag can outweigh campaign evidence, affecting parking and queue balance. |
+| Steam Deck | Official category and criteria plus ProtonDB tier, confidence, reports and freshness are available. The screenshot highlights community evidence. | ProtonDB supplies general per-title summaries. A high tier can produce a strong community label even at weak confidence. |
+
+The original test configuration failed to resolve imports on this Windows checkout and omitted the existing TSX suites. After correcting the configuration, all 132 tests across 24 files passed on Node 24 and npm 11.

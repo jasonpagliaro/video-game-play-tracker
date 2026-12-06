@@ -2,6 +2,8 @@
 
 ## Current Handoff
 
+The Game Backlog Manager workspace tracks the existing GitHub repository. Resume at the [requirements audit](STATUS.md#requirements-audit) and [next action](NEXT.md). PURPOSE links to the original chat and screenshot.
+
 Active dashboard Steam handoff actions now reflect each game's installed flag: uninstalled games keep Install available while Launch is disabled, and installed games show Installed while Launch is available.
 
 The dashboard Library metric now renders active queue count over total library count, with a compact progress meter that fills as games are removed from the queue.
