@@ -15,7 +15,10 @@ Use the repository as the technical source of truth for the existing app. Use ch
 When implementation work is complete in this repository, automatically finish the loop unless the user explicitly says not to:
 - Run the relevant local validation (`npm test`, `npm run lint`, and `npm run build` for app changes).
 - Commit the scoped changes and push them to the GitHub remote.
+- Confirm local HEAD, the tracking branch and GitHub agree. Check the working tree against its initial state so unrelated edits stay intact.
 - Verify the Vercel deployment created from the push, including the deployment status and at least one live page load.
+
+For Windows releases, handle local Git synchronization yourself. Before publishing, verify the checkout, branch, remote and ability to stage with a scoped Git dry run. If the native session cannot create `.git/index.lock`, check the authorized Remote Desktop Commander connection on the same host. Respect each connection's permissions and approval controls. When available, use Git in the original checkout through that connection for the scoped commit and ordinary push. See HANDOFF for verification and recovery. Avoid per-release scripts and routine terminal handoffs.
 
 ## Preferred Environment Recovery Path
 

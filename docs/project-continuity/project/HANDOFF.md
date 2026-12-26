@@ -22,7 +22,13 @@ Steam achievement refresh uses migration `0009_steam_achievements.sql` and [deci
 
 For Deck ratings see [decision 0006](DECISIONS/0006-deck-evidence.md). Follow `deck-playability-fetch.ts`, `deck-playability.ts`, `play-library.ts` and `game-picker.tsx`. The picker receives a short caveat. Full criteria stay on the detail page. Check `tests/unit/deck-data.test.ts` and `tests/integration/steam-enrichment.ts` for partial updates.
 
-On this Windows checkout a native Git staging dry run failed creating `.git/index.lock` in a session with read-only Git metadata. Project files were writable. Use the GitHub integration to publish against the confirmed main commit, comparing the full tree with a validated temporary checkout first. Verify local HEAD and origin/main separately. A matching GitHub deployment alone does not update the local index.
+### Windows Git follow-through
+
+On December 26 the native session could edit project files but its staging dry run failed creating `.git/index.lock`. The independently authorized Remote Desktop Commander session on the same Windows host passed the dry run, fetched GitHub main and matched all 249 files at `92e1001d`. The two sessions used different temporary directories.
+
+1. Check the host, account, checkout root, branch, fetch and push URLs, current GitHub commit and existing edits. Test staging with `git add --dry-run -- <scoped-path>`. If native access is limited, check the device connection and repeat the preflight there. Leave permissions and security controls intact.
+2. Use the working connection to stage only reviewed changes in the original checkout, verify the staged diff and push normally. Read any background process through completion. Independently compare HEAD, origin/main, GitHub and local changes, then verify the corresponding Vercel deployment and live page.
+3. If a release was already pushed through GitHub, fetch and compare first. A clean checkout can fast-forward. When local files already contain the published edits, verify the expected commit, parent, branch, empty staging area and every file before reconciling local Git metadata. Stop on conflicting work. Ask only for the specific missing access or decision if no authorized route can finish.
 
 The Project Continuity System MVP files, self-improvement policy, proposal queue, and local continuity validator are installed.
 
