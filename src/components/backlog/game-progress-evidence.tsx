@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LocalDate } from "./local-date";
 import { formatDate, formatPercent } from "@/lib/backlog/format";
 import { getPlaytimeMetrics } from "@/lib/backlog/playtime-metrics";
 import type { Game } from "@/lib/backlog/types";
@@ -84,8 +85,8 @@ export function GameProgressEvidence({ game }: { game: GameProgressEvidenceGame 
               </dd></div>
             )}
             <AchievementDetail game={game} />
-            <Detail label="Last played" value={metrics.lastPlayed} />
-            <Detail label="Last synced" value={formatDate(game.lastSyncedAt)} />
+            <Detail label="Last played" value={game.lastPlayed ? <LocalDate date={game.lastPlayed} /> : "-"} />
+            <Detail label="Last synced" value={game.lastSyncedAt ? <LocalDate date={game.lastSyncedAt} /> : "-"} />
           </dl>
         </CardContent>
       </Card>

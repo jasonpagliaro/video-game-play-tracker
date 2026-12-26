@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PendingSubmitButton } from "@/components/ui/pending-submit-button";
 import { isQueueEligible } from "@/lib/backlog/queue";
-import { formatDate, formatMinutes } from "@/lib/backlog/format";
+import { LocalDate } from "@/components/backlog/local-date";
+import { formatMinutes } from "@/lib/backlog/format";
 import {
   getOpenRotationSlots,
   getRotationFillCandidates,
@@ -116,7 +117,7 @@ function RotationSuggestionRow({
         <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
           <span>Skipped {game.rotationSkipCount}/{settings.rotationSkipLimit}</span>
           <span>{game.steamAppId ? "Steam" : "Playtime"} {formatMinutes(game.playtimeMinutes)}</span>
-          <span>Last {formatDate(game.lastPlayed)}</span>
+          <span>Last <LocalDate date={game.lastPlayed} /></span>
         </div>
         <DeckPlayabilitySummary game={game} className="mt-1" />
       </div>

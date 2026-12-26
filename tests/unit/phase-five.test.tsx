@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LocalDate } from "@/components/backlog/local-date";
 import { GameTable } from "@/components/backlog/game-table";
 import { CsvImportPanel } from "@/components/import/csv-import-panel";
 import { WarningPanel } from "@/components/warnings/warning-panel";
@@ -26,6 +29,7 @@ const games = [game({ id: "Alpha", queueRank: 1000 }), game({ id: "Bravo", queue
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -73,6 +77,23 @@ describe("review before changing data", () => {
 });
 
 describe("separate evidence from decisions", () => {
+  it("hydrates a UTC timestamp before displaying the player's previous evening", async () => {
+    const original = Date.prototype.toLocaleDateString;
+    vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (this: Date, locale, options) {
+      return original.call(this, locale, { ...options, timeZone: options?.timeZone ?? "America/Denver" });
+    });
+    const view = <LocalDate date="2026-12-26T01:30:00Z" />;
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(view);
+    expect(host.textContent).toBe("Dec 26, 2026");
+    const error = vi.fn();
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => { root = hydrateRoot(host, view, { onRecoverableError: error }); });
+    expect(host.textContent).toBe("Dec 25, 2026");
+    expect(error).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+  });
+
   it("keeps overlapping flags read-only, including intentional manual overrides", () => {
     const item = { ...game({ currentRotation: true, playtimeMinutes: 17 }), installOverride: true, detectedInstalled: false };
     const before = structuredClone(item);

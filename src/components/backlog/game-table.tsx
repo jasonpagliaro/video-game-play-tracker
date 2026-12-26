@@ -73,7 +73,8 @@ import {
 import { confirmForceNext, hasForceNextQueueGate } from "./force-next";
 import { RecordReview } from "./record-review";
 import { getPlaytimeMetrics } from "@/lib/backlog/playtime-metrics";
-import { formatDate, formatPercent } from "@/lib/backlog/format";
+import { LocalDate } from "@/components/backlog/local-date";
+import { formatPercent } from "@/lib/backlog/format";
 import type { AppSettings, GameSummary } from "@/lib/backlog/types";
 import {
   autoSaveGameFieldAction,
@@ -396,7 +397,7 @@ export function GameTable({
           <div className="min-w-36 text-xs">
             <InterestBadge interest={row.original.personalInterest} />
             <div className="mt-1 text-muted-foreground">Steam {row.original.steamReviewScore == null ? "-" : row.original.steamReviewScore + "% positive"}</div>
-            <div className="text-muted-foreground">{formatDate(row.original.lastPlayed)}</div>
+            <div className="text-muted-foreground"><LocalDate date={row.original.lastPlayed} /></div>
           </div>
         ),
       },
@@ -406,7 +407,7 @@ export function GameTable({
         cell: ({ row }) => (
           <div className="min-w-32">
             <SyncStateBadge syncState={row.original.syncState} />
-            <div className="mt-1 text-xs text-muted-foreground">{formatDate(row.original.lastSyncedAt)}</div>
+            <div className="mt-1 text-xs text-muted-foreground"><LocalDate date={row.original.lastSyncedAt} /></div>
           </div>
         ),
       },

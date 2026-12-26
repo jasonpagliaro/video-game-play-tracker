@@ -4,7 +4,7 @@ import { CircleSlash, ListPlus, ParkingCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatDate } from "@/lib/backlog/format";
+import { LocalDate } from "@/components/backlog/local-date";
 import { isParkedReassessmentDue } from "@/lib/backlog/rotation-fill";
 import type { AppSettings, GameSummary } from "@/lib/backlog/types";
 import {
@@ -40,7 +40,7 @@ export function ParkedReassessmentPanel({
                 {game.title}
               </Link>
               <div className="mt-1 text-xs text-muted-foreground">
-                Reassess {formatDate(game.reassessAfter)}; skip history reset when queued.
+                Reassess <LocalDate date={game.reassessAfter} />. Skip history resets when queued.
               </div>
             </div>
             <div className="flex flex-wrap gap-2 lg:justify-end">

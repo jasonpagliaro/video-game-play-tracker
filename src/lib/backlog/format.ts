@@ -5,11 +5,12 @@ export function formatMinutes(minutes: number | null | undefined) {
   return `${hours.toFixed(hours >= 10 ? 0 : 1)}h`;
 }
 
-export function formatDate(date: Date | string | null | undefined) {
+export function formatDate(date: Date | string | null | undefined, timeZone?: string) {
   if (!date) return "-";
   const parsed = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(parsed.getTime())) return "-";
   return parsed.toLocaleDateString("en-US", {
+    timeZone,
     month: "short",
     day: "numeric",
     year: "numeric",

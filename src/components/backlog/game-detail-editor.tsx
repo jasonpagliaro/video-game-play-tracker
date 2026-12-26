@@ -30,7 +30,7 @@ import {
   type PersonalInterest,
 } from "@/lib/backlog/constants";
 import { isGameStatus, type GameVisibilitySnapshot } from "@/lib/backlog/autosave";
-import { formatDate } from "@/lib/backlog/format";
+import { LocalDate } from "@/components/backlog/local-date";
 import type { AppSettings, Game, GameSummary } from "@/lib/backlog/types";
 import {
   autoSaveGameFieldAction,
@@ -243,7 +243,7 @@ function QueueMembershipControl({ game }: { game: Game }) {
         <Label>Queue</Label>
         <div className="flex min-h-9 flex-wrap items-center gap-2" aria-live="polite">
           <span className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">
-            Parked until {formatDate(game.reassessAfter)}
+            Parked until <LocalDate date={game.reassessAfter} />
           </span>
           <form action={returnParkedGameToQueueFeedbackAction}>
             <input type="hidden" name="gameId" value={game.id} />

@@ -40,7 +40,7 @@ export default async function GameDetailPage({ params }: { params: Promise<{ id:
         <SlotBadge slot={game.backlogSlot} />
         <CompletionTypeBadge completionType={game.completionType} />
         <SyncStateBadge syncState={game.syncState} />
-        {reviewReasons(game).map(reason => <span key={reason} className="text-xs text-muted-foreground">{reviewLabels[reason]}</span>)}
+        {reviewReasons(game).filter(reason => reason !== "missing").map(reason => <span key={reason} className="text-xs text-muted-foreground">{reviewLabels[reason]}</span>)}
       </div>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,34%)]">
         <GameDetailEditor
