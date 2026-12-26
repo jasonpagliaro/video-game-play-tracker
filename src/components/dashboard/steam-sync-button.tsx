@@ -24,9 +24,12 @@ export function SteamSyncButton({ due }: { due: boolean }) {
         headers: { "x-steam-refresh": manual ? "manual" : "due" },
       });
       if (!response.ok) throw new Error();
-      const { added, refreshed } = await response.json();
-      if (added) toast.success(`Steam added ${added} new ${added === 1 ? "game" : "games"}.`);
-      else if (manual) toast.success(refreshed ? "Steam checked. No new games." : "Steam is up to date.");
+      const { added, refreshed, achievements } = await response.json();
+      const message = added ? `Steam added ${added} new ${added === 1 ? "game" : "games"}.`
+        : refreshed ? "Steam checked. No new games." : "Steam is up to date.";
+      const progress = manual && achievements?.checked
+        ? ` Achievement data refreshed for ${achievements.synced} of ${achievements.checked} ${achievements.checked === 1 ? "game" : "games"}.` : "";
+      if (added || manual) toast.success(message + progress);
     } catch {
       toast.error("Couldn’t refresh Steam. Check your profile privacy or try again later.");
     } finally {
@@ -48,7 +51,7 @@ export function SteamSyncButton({ due }: { due: boolean }) {
   return (
     <Button size="sm" variant="ghost" type="button" onClick={() => void refresh(true)}
       disabled={pending} aria-busy={pending}
-      aria-label="Sync now, check Steam for new games" title="Check Steam for new games">
+      aria-label="Sync now, check Steam for new games and achievements" title="Check Steam for new games and achievements">
       <RefreshCw className={pending ? "animate-spin" : undefined} aria-hidden />
       <span>{pending ? "Checking…" : "Sync now"}</span>
     </Button>

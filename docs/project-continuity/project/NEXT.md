@@ -2,11 +2,11 @@
 
 ## Recommended Next Action
 
-Review [achievement refresh](PROPOSED_CHANGES.md#refresh-achievements-without-losing-prior-evidence) with the owner before implementation. Preserve prior evidence when Steam returns a private or incomplete result.
+Review [Deck recommendation wording](PROPOSED_CHANGES.md#qualify-deck-recommendations) with the owner. Compare a weak community report, an unknown official rating and a conflict between sources before changing labels.
 
 ## Current Work Mode
 
-Phases 1 through 3D and active-game check-ins are implemented. PC pairing and the December 26 daily ownership check were verified. The next read-only follow-up is to check Mac listing coverage after the first signed-in Mac pick or Bedtime visit and confirm a subsequent scheduled PC report.
+Phases 1 through 3D, active-game check-ins and Steam achievement refresh are implemented. Check achievement coverage in Settings after the next successful sync. Other read-only follow-ups are Mac listing coverage after a signed-in Mac pick or Bedtime visit and confirmation of a subsequent scheduled PC report.
 
 ## Boundaries
 

@@ -22,6 +22,9 @@ The continuity install is documentation and validation only. It does not change 
 
 ### December 26, 2026
 
+- Successful Steam imports and automatic or manual refreshes can check up to 12 games for achievements. Game details distinguish CSV progress, the last accepted Steam counts and any later failed check. Settings shows coverage. Migration 0009 keeps Steam counts separate by account and app. Achievement checks leave status, manual choices and both queues untouched.
+- The achievement release passed 269 unit tests, nine disposable PostgreSQL suites, lint and the local production build using bundled Geist fonts. Simulated Steam responses covered separate profiles, superseded refreshes, real zeroes, stronger CSV records, missing data, rate limits and privacy errors. The production baseline was 678 games, 611 ranked and no imported achievement counts. Verify the first live batch after a successful sync.
+
 - Active-game check-ins are available from solo and co-op menus and game details. Dated decisions, optional milestones, notes and ratings persist on the detail page. Check-in Pause appends to the main queue. Undo also reverses the saved entry and its linked milestone. Migration 0008 keeps existing records and allows unrated sessions.
 - The check-in release passed 245 unit tests, eight disposable PostgreSQL suites, lint and a local production build with bundled Geist fonts. Chrome on a temporary database verified saving, reloading history, completing a game, releasing its dependency and undoing both, plus mobile DNF validation and co-op pause and Undo. A Bedtime test now checks the two returned app IDs independently of database row order.
 

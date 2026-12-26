@@ -2,7 +2,7 @@
 
 A personal Steam backlog execution tool built with Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supabase Auth, Supabase Postgres, and Drizzle.
 
-Phase 1 includes Steam library sync, scheduled Steam refresh, CSV import, backlog views, status transitions, active rotation limits, replacement workflow, queue ranking, drag-and-drop, category-aware queue insertion, settings, and core tests. Achievement sync and AI recommendations are intentionally deferred to later phases.
+Track your Steam library, playtime and achievements, import CSV records and manage solo and co-op rotations. The main queue supports drag-and-drop, deferrals and Undo. Bedtime keeps a separate list for Mac sessions.
 
 ## Setup
 
@@ -29,7 +29,7 @@ Use `npm install` only when intentionally changing dependencies. If the local in
    - `APP_ALLOWED_EMAILS`
    - `STEAM_API_KEY`
    - `CRON_SECRET`
-4. Apply the SQL files in `src/db/migrations` in numeric order through `0008_active_check_ins.sql` in the Supabase SQL editor before deploying this version.
+4. Apply the SQL files in `src/db/migrations` in numeric order through `0009_steam_achievements.sql` in the Supabase SQL editor before deploying this version.
 5. Run the app:
 
 ```bash
@@ -166,6 +166,14 @@ The app includes a secured Vercel Cron route at `/api/cron/steam-refresh`. It re
 Set `CRON_SECRET` in Vercel. The cron route requires `Authorization: Bearer $CRON_SECRET`. The schedule in `vercel.json` runs once daily in the 09:00 UTC hour. For intervals of at least 24 hours the daily job compares whole hours so a slight shift in start time cannot cost an extra day. Opening Home can catch up an overdue check, including shorter intervals. There is no background timer in the browser.
 
 **Sync now** checks saved, enabled Steam accounts on demand even when automatic checks are off. The authenticated `POST /api/import/steam/refresh` uses the signed-in user's saved profile and import preferences. Each refresh checks the entire owned library and processes up to 200 games per database batch. Only new titles qualify for automatic queue insertion.
+
+### Achievements
+
+Open a game's **Steam and progress** section to see its unlocked count, total, percentage and source. The Steam date is the last successful achievement check. If Steam returns private, incomplete or unavailable data or a request fails, the previous result stays visible alongside the latest check status. CSV progress stays available until Steam supplies a usable result. Even 100% leaves completion, rotations and queue order up to you.
+
+After a successful Steam import, automatic refresh or **Sync now**, the tracker checks up to 12 games. Current games and games with new activity get priority. Background checks favor games you've played. **Sync now** reports the batch result. See **Settings** under **Steam library** for overall coverage and the latest update.
+
+Previewing a profile skips achievement checks. Each Steam account can start one batch every five minutes. Up to three requests run at once within a shared six-second budget. Library sync can still succeed when Steam statistics are unavailable.
 
 ### Metadata and estimates
 

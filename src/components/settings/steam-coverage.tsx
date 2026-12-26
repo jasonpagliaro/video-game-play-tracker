@@ -24,6 +24,12 @@ export function SteamCoverage({ coverage }: { coverage: Coverage }) {
           </p>
           {stats.lastAttempt && stats.lastAttempt !== stats.lastSuccess &&
             <p className="text-amber-600 dark:text-amber-400">The last metadata check returned no new data. Previous results are saved for retry.</p>}
+          {(coverage.devices.length > 0 || stats.achievementChecked > 0) && (
+            <p className="mt-1 text-muted-foreground">
+              Achievements · {stats.achievementChecked} checked · {stats.achievementSynced} synced
+              {stats.achievementLastSuccess && ` · Last update ${formatDateTime(stats.achievementLastSuccess)}`}
+            </p>
+          )}
         </div>
         {coverage.devices.map(device => <Device key={device.id} device={device} />)}
       </CardContent>

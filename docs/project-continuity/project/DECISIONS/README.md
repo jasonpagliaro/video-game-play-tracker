@@ -16,3 +16,4 @@ Decision records capture durable choices that future sessions should not re-liti
 - `0002-play-board.md`: Keep solo and co-op rotations separate and board edits reversible.
 - `0003-bedtime-and-deferrals.md` covers independent Bedtime ranks and conditional return to the main queue.
 - `0004-active-check-ins.md` covers optional progress records and reversible rotation decisions.
+- `0005-steam-achievements.md` covers Steam achievement refresh limits and preservation of prior progress.

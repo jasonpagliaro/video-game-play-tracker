@@ -49,6 +49,9 @@ export type Game = {
   achievementsUnlocked: number | null;
   achievementsTotal: number | null;
   achievementPercent: number | null;
+  achievementState?: "ok" | "incomplete" | "private" | "unavailable" | "retry" | null;
+  achievementSyncedAt?: Date | null;
+  achievementAttemptedAt?: Date | null;
   steamReviewScore: number | null;
   steamReviewSummary: string | null;
   releaseYear: number | null;

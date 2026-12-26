@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import { games, steamAccounts, steamInstallations } from "@/db/schema";
+import { games, steamAccounts, steamAchievements, steamInstallations } from "@/db/schema";
 import { isDatabaseConfigured } from "@/lib/env";
 import { type AppUser, withSystemDb, withUserDb } from "./client";
 
@@ -102,6 +102,14 @@ export async function getSteamCoverage(user: AppUser) {
       lastAttempt: sql<string | null>`max(${games.storeAttemptedAt})::text`,
       lastSuccess: sql<string | null>`max(${games.storeEnrichedAt})::text`,
     }).from(games).where(and(eq(games.userId, user.id), sql`${games.steamAppId} is not null`));
-    return { devices, stats };
+    const [progress] = await tx.select({
+      achievementChecked: sql<number>`count(*)::int`,
+      achievementSynced: sql<number>`count(${steamAchievements.syncedAt})::int`,
+      achievementLastSuccess: sql<string | null>`max(${steamAchievements.syncedAt})::text`,
+    }).from(steamAchievements).innerJoin(steamAccounts, eq(steamAccounts.id, steamAchievements.steamAccountId))
+      .innerJoin(games, and(eq(games.steamAppId, steamAchievements.steamAppId),
+        eq(games.steamid64Owner, steamAccounts.steamid64), eq(games.userId, steamAccounts.userId)))
+      .where(eq(steamAccounts.userId, user.id));
+    return { devices, stats: { ...stats, ...progress } };
   });
 }

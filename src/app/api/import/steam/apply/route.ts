@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireUser } from "@/lib/auth";
+import { refreshLibraryAchievements } from "@/lib/db/achievements";
 import { applySteamLibraryImport, getKnownSteamAppIds, type ImportDecision } from "@/lib/db/repository";
 import { fetchSteamLibraryPreview } from "@/lib/steam/client";
 
@@ -15,7 +16,8 @@ export async function POST(request: Request) {
       knownAppIds: await getKnownSteamAppIds(user),
     });
     const result = await applySteamLibraryImport({ user, library, decision });
-    return NextResponse.json(result);
+    const achievements = await refreshLibraryAchievements(user, result.syncRunId);
+    return NextResponse.json({ ...result, achievements });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Steam import failed." },

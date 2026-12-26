@@ -7,6 +7,7 @@ import {
   type DueSteamAutoRefreshAccount,
 } from "@/lib/db/repository";
 import type { AppUser } from "@/lib/db/client";
+import { refreshLibraryAchievements } from "@/lib/db/achievements";
 import { isDatabaseConfigured, getSteamApiKey } from "@/lib/env";
 import { fetchSteamLibraryPreview } from "@/lib/steam/client";
 
@@ -19,6 +20,7 @@ export type ScheduledSteamRefreshItem = {
   updatedCount?: number;
   missingCount?: number;
   queuedCount?: number;
+  achievements?: { checked: number; synced: number };
   error?: string;
 };
 
@@ -88,6 +90,7 @@ async function refreshOneAccount(account: DueSteamAutoRefreshAccount, manual: bo
       updatedCount: result.updatedCount,
       missingCount: result.missingCount,
       queuedCount: result.queuedCount,
+      achievements: await refreshLibraryAchievements(account.user, result.syncRunId),
     };
   } catch (error) {
     if (error instanceof SteamRefreshSuperseded) return null;

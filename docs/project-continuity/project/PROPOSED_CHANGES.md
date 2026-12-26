@@ -8,7 +8,7 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 26, 2026. Phases 1 through 3D and active-game check-ins are implemented. The proposals below remain open for review.
+Updated December 26, 2026. The remaining proposal concerns how Deck recommendations describe the evidence.
 
 | Phase | State | Scope |
 | --- | --- | --- |
@@ -20,23 +20,9 @@ Updated December 26, 2026. Phases 1 through 3D and active-game check-ins are imp
 | 3C | Implemented | [MacBook Air bedtime queue](#macbook-air-bedtime-queue) for trying games independently |
 | 3D | Implemented | [Personalized suggestions](#personalized-suggestions) on demand by device and available time |
 | Follow-up | Implemented | [Active-game check-ins](#add-active-game-check-ins) with optional milestones and ratings |
+| Follow-up | Implemented | [Steam achievements](#refresh-achievements-without-losing-prior-evidence) with dated progress and coverage |
 
 ## Proposed
-
-### Refresh achievements without losing prior evidence
-
-- title: Refresh achievements without losing prior evidence
-- date: 2026-12-06
-- proposer: AI
-- problem: Imported achievement totals can become stale.
-- evidence: CSV supports achievement fields. Steam sync retrieves owned games without per-title achievement updates.
-- proposed change: Add bounded achievement refresh with freshness and unavailable states.
-- affected files: src/lib/steam/, src/lib/db/repository.ts
-- risk level: low to medium
-- rank: P2
-- input level: user required
-- acceptance criteria: New purchases appear once. A retry or private achievement response preserves previous data and manual decisions.
-- decision: Proposed for prioritization.
 
 ### Qualify Deck recommendations
 
@@ -54,6 +40,21 @@ Updated December 26, 2026. Phases 1 through 3D and active-game check-ins are imp
 - decision: Proposed for prioritization.
 
 ## Implemented
+
+### Refresh achievements without losing prior evidence
+
+- title: Refresh achievements without losing prior evidence
+- date: 2026-12-06
+- proposer: AI
+- problem: Imported achievement totals can become stale.
+- evidence: CSV supports achievement fields. Steam's owned games response omits per-title achievement counts.
+- proposed change: Add bounded achievement refresh with freshness and unavailable states.
+- affected files: src/db/migrations/0009_steam_achievements.sql, src/lib/steam/achievements.ts, src/lib/db/achievements.ts, src/lib/db/repository.ts, src/components/backlog/game-progress-evidence.tsx, src/components/settings/steam-coverage.tsx
+- risk level: low to medium
+- rank: P2
+- input level: user required
+- acceptance criteria: New purchases appear once. Private, incomplete or failed responses preserve previous counts, both queues and manual decisions.
+- decision: Implemented with per-account progress and bounded checks during Steam sync. See decision 0005.
 
 ### Add active-game check-ins
 

@@ -72,6 +72,7 @@ import { getSteamSyncIntervalHours, isSteamRefreshDue, validateSteamSyncInterval
 import { type AppUser, withSystemDb, withUserDb } from "./client";
 import { recordBoardChange } from "./board-undo";
 import { installationLookup } from "./installations";
+import { achievementLookup } from "./achievements";
 import type { BoardBatch } from "@/lib/backlog/board-batch";
 
 type GameRow = typeof gamesTable.$inferSelect;
@@ -186,8 +187,10 @@ export async function getGames(user: AppUser): Promise<GameSummary[]> {
       orderBy: [asc(games.queueRank), asc(games.title)],
     });
     const installation = await installationLookup(tx, user.id);
+    const achievements = await achievementLookup(tx, user.id);
     const latest = await latestCheckIns(tx, user.id, rows.filter(r => r.currentRotation || r.coopRotation).map(r => r.id));
     return rows.map(row => ({ ...mapGameSummary(row), ...installation(row), dateStarted: row.dateStarted,
+      achievementPercent: achievements(row).achievementPercent ?? row.achievementPercent,
       checkIn: latest.get(row.id) ?? null }));
   });
 }
@@ -200,7 +203,8 @@ export async function getFullGames(user: AppUser): Promise<Game[]> {
       orderBy: [asc(games.queueRank), asc(games.title)],
     });
     const installation = await installationLookup(tx, user.id);
-    return rows.map(row => ({ ...mapGame(row), ...installation(row) }));
+    const achievements = await achievementLookup(tx, user.id);
+    return rows.map(row => ({ ...mapGame(row), ...installation(row), ...achievements(row) }));
   });
 }
 
@@ -213,7 +217,8 @@ export async function getGame(user: AppUser, id: string): Promise<Game | null> {
     if (!row) return null;
     const installation = await installationLookup(tx, user.id);
     const latest = await latestCheckIns(tx, user.id, [id]);
-    return { ...mapGame(row), ...installation(row), checkIn: latest.get(id) ?? null };
+    const achievements = await achievementLookup(tx, user.id, row);
+    return { ...mapGame(row), ...installation(row), ...achievements(row), checkIn: latest.get(id) ?? null };
   });
 }
 

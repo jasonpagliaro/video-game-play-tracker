@@ -40,6 +40,18 @@ describe("saved Steam profile refresh", () => {
     expect(await response.json()).toEqual({ ok: true, refreshed: 1, added: 2 });
   });
 
+  it("returns aggregate achievement counts without exposing profiles", async () => {
+    runScheduledSteamRefresh.mockResolvedValueOnce({
+      ok: true, refreshedCount: 2, results: [
+        { steamid64: "private", achievements: { checked: 2, synced: 1 } },
+        { steamid64: "other", achievements: { checked: 1, synced: 1 } },
+      ],
+    });
+    expect(await (await POST(request("manual"))).json()).toEqual({
+      ok: true, refreshed: 2, added: 0, achievements: { checked: 3, synced: 2 },
+    });
+  });
+
   it("keeps internal errors out of the browser", async () => {
     runScheduledSteamRefresh.mockRejectedValueOnce(new Error("internal query details"));
     const response = await POST(request("due"));

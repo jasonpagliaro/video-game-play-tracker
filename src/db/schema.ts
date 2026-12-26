@@ -9,6 +9,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -231,9 +232,22 @@ export const steamAccounts = pgTable("steam_accounts", {
   durationCheckedAt: timestamp("duration_checked_at", { withTimezone: true }),
   durationAttemptedAt: timestamp("duration_attempted_at", { withTimezone: true }),
   lastAchievementSyncAt: timestamp("last_achievement_sync_at", { withTimezone: true }),
+  achievementAttemptedAt: timestamp("achievement_attempted_at", { withTimezone: true }),
   lastPlaytimeSyncAt: timestamp("last_playtime_sync_at", { withTimezone: true }),
   ...timestamps,
 });
+
+export const steamAchievements = pgTable("steam_achievements", {
+  steamAccountId: uuid("steam_account_id").notNull().references(() => steamAccounts.id, { onDelete: "cascade" }),
+  steamAppId: integer("steam_app_id").notNull(),
+  attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull(),
+  syncedAt: timestamp("synced_at", { withTimezone: true }),
+  state: text("state", { enum: ["ok", "retry", "private", "unavailable", "incomplete"] }).notNull(),
+  unlocked: integer("unlocked"),
+  total: integer("total"),
+  playedMinutes: integer("played_minutes").notNull(),
+  lastPlayed: timestamp("last_played", { withTimezone: true }),
+}, t => [primaryKey({ columns: [t.steamAccountId, t.steamAppId] })]).enableRLS();
 
 export const steamInstallations = pgTable("steam_installations", {
   steamAccountId: uuid("steam_account_id").primaryKey().references(() => steamAccounts.id, { onDelete: "cascade" }),

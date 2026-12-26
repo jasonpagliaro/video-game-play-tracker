@@ -31,6 +31,17 @@ describe("dashboard Steam checks", () => {
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("1 new game"));
   });
 
+  it("only adds achievement feedback when the player asks", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      refreshed: 1, added: 0, achievements: { checked: 12, synced: 9 },
+    })));
+    render(<SteamSyncButton due />);
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+    expect(toast.success).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /sync now/i }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("9 of 12 games")));
+  });
+
   it("runs one due-only check when opening an overdue dashboard", async () => {
     render(<StrictMode><SteamSyncButton due /></StrictMode>);
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));

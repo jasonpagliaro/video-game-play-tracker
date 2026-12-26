@@ -8,7 +8,7 @@ Home and Queue share `PlayBoard` and `buildPlayLibrary`. Start and Resume change
 
 The daily refresh and signed-in Sync now endpoint use the same scheduler. The owner accepts lower frequency when a manual check is available. Preserve that option and avoid unnecessary background polling. Use the [roadmap](PROPOSED_CHANGES.md#roadmap-for-review) for the next review.
 
-Phases 1 and 2 use migration `0005_play_board.sql`. See [decision 0002](DECISIONS/0002-play-board.md) for separate co-op membership, review flags and conditional Undo. Phase 2.5 uses `0006_steam_enrichment.sql`. Start with `src/lib/steam/enrichment.ts`, `store-browse.ts`, `durations.ts` and `src/lib/db/installations.ts`. Keep observation and manual flags separate. See README for Windows setup, credential rotation, checks and removal. Use all eight scripts under `tests/integration` against disposable local Postgres.
+Phases 1 and 2 use migration `0005_play_board.sql`. See [decision 0002](DECISIONS/0002-play-board.md) for separate co-op membership, review flags and conditional Undo. Phase 2.5 uses `0006_steam_enrichment.sql`. Start with `src/lib/steam/enrichment.ts`, `store-browse.ts`, `durations.ts` and `src/lib/db/installations.ts`. Keep observation and manual flags separate. See README for Windows setup, credential rotation, checks and removal.
 
 Phase 3A filters are view-only. Trace `src/lib/backlog/play-filters.ts`, `play-library.ts` and the dashboard's `play-filters.tsx` and `play-board.tsx`. Compute positions before filtering and apply pagination after it. Use `tests/unit/play-filters.test.ts` and `play-board.test.tsx` for coverage.
 
@@ -17,6 +17,8 @@ For Phase 3B and Bedtime see [decision 0003](DECISIONS/0003-bedtime-and-deferral
 Phase 3D uses `src/lib/backlog/play-suggestions.ts` and the dashboard's `game-picker.tsx`. Compute suggestions only while open. Keep ordinary board filters, eligibility and device evidence separate from ranking. The Mac picker and Bedtime share `use-mac-listings.ts`. See `tests/unit/play-suggestions.test.ts`, `play-board.test.tsx` and `bedtime-queue.test.tsx`.
 
 Active-game check-ins use migration 0008 and [decision 0004](DECISIONS/0004-active-check-ins.md). Trace `src/lib/backlog/check-ins.ts`, `src/lib/db/check-ins.ts`, `board-undo.ts` and `tests/integration/check-ins.ts`. Keep full journal entries on the game detail page. The board needs only the latest decision summary for each active game.
+
+Steam achievement refresh uses migration `0009_steam_achievements.sql` and [decision 0005](DECISIONS/0005-steam-achievements.md). Trace `src/lib/steam/achievements.ts` for responses and request limits and `src/lib/db/achievements.ts` for selection and storage. Run all nine scripts under `tests/integration`, including `steam-achievements.ts`, against disposable local PostgreSQL with all migrations applied.
 
 The Project Continuity System MVP files, self-improvement policy, proposal queue, and local continuity validator are installed.
 

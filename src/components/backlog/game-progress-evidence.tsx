@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate, formatPercent } from "@/lib/backlog/format";
 import { getPlaytimeMetrics } from "@/lib/backlog/playtime-metrics";
@@ -39,7 +41,12 @@ type GameProgressEvidenceGame = Pick<
   | "protondbScore"
   | "protondbReportCount"
   | "deckPlayabilityUpdatedAt"
-> & Partial<Pick<Game, "genres" | "tags" | "rawImportMetadata">>;
+> & Partial<Pick<Game,
+  | "genres" | "tags" | "rawImportMetadata"
+  | "steamAppId" | "steamid64Owner" | "syncState"
+  | "achievementsUnlocked" | "achievementsTotal"
+  | "achievementState" | "achievementSyncedAt" | "achievementAttemptedAt"
+>>;
 
 export function GameProgressEvidence({ game }: { game: GameProgressEvidenceGame }) {
   const metrics = getPlaytimeMetrics(game);
@@ -74,7 +81,7 @@ export function GameProgressEvidence({ game }: { game: GameProgressEvidenceGame 
                 </a>
               </dd></div>
             )}
-            <Detail label="Achievements" value={formatPercent(game.achievementPercent)} />
+            <AchievementDetail game={game} />
             <Detail label="Last played" value={metrics.lastPlayed} />
             <Detail label="Last synced" value={formatDate(game.lastSyncedAt)} />
           </dl>
@@ -82,6 +89,44 @@ export function GameProgressEvidence({ game }: { game: GameProgressEvidenceGame 
       </Card>
       <DeckEvidenceCard game={game} />
     </>
+  );
+}
+
+const achievementIssues = {
+  private: "Private on Steam",
+  incomplete: "Incomplete Steam data",
+  unavailable: "Steam stats unavailable",
+  retry: "Steam check failed",
+};
+
+function AchievementDetail({ game }: { game: GameProgressEvidenceGame }) {
+  const { achievementsUnlocked, achievementsTotal, achievementPercent, achievementState,
+    achievementSyncedAt, achievementAttemptedAt } = game;
+  const progress = [
+    achievementsUnlocked != null && achievementsTotal != null && achievementsTotal > 0 &&
+      `${achievementsUnlocked} of ${achievementsTotal}`,
+    achievementPercent != null && formatPercent(achievementPercent),
+  ].filter(Boolean).join(" · ");
+  const issue = achievementState && achievementState !== "ok" ? achievementIssues[achievementState] : null;
+  const linked = game.steamAppId && game.steamid64Owner && game.syncState === "synced";
+  if (!progress && !issue && !linked) return null;
+
+  return (
+    <Detail label="Achievements" value={
+      <>
+        {progress || issue || "Awaiting Steam check"}
+        {progress && (
+          <span className="block text-xs text-muted-foreground">
+            {achievementSyncedAt ? `Steam · ${formatDate(achievementSyncedAt)}` : "CSV import"}
+          </span>
+        )}
+        {issue && (progress || achievementAttemptedAt) && (
+          <span className="block text-xs text-muted-foreground">
+            {progress ? issue : "Checked"}{achievementAttemptedAt && ` · ${formatDate(achievementAttemptedAt)}`}
+          </span>
+        )}
+      </>
+    } />
   );
 }
 
@@ -170,7 +215,7 @@ function DeckEvidenceCard({ game }: { game: GameProgressEvidenceGame }) {
   );
 }
 
-function Detail({ label, value }: { label: string; value?: string | null }) {
+function Detail({ label, value }: { label: string; value?: ReactNode }) {
   if (!value || value === "-") return null;
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-border/60 py-1.5 first:pt-0 last:border-0 last:pb-0">
