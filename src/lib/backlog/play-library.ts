@@ -43,6 +43,8 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
     return {
       id, title, steamAppId, status, currentRotation, backlogSlot, completionType, installed,
       coopRotation, resumeNote, skipUntil,
+      manualInstall: game.installOverride != null,
+      detectedInstalled: game.detectedInstalled ?? null,
       inboxPending: !!game.inboxPending && playable && !snoozed,
       activityPending: !!game.activityPending && playable && !parked && !snoozed,
       queuePosition, queueRank, queueLocked, parked, snoozed, later, played, playtimeMinutes, lastSession, category,

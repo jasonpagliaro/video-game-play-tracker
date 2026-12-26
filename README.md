@@ -29,7 +29,7 @@ Use `npm install` only when intentionally changing dependencies. If the local in
    - `APP_ALLOWED_EMAILS`
    - `STEAM_API_KEY`
    - `CRON_SECRET`
-4. Apply the SQL files in `src/db/migrations` in numeric order through Supabase SQL editor. An existing database through 0004 needs `0005_play_board.sql` before deploying this version.
+4. Apply the SQL files in `src/db/migrations` in numeric order through Supabase SQL editor, including `0005_play_board.sql` and `0006_steam_enrichment.sql` before deploying this version.
 5. Run the app:
 
 ```bash
@@ -131,7 +131,25 @@ The app includes a secured Vercel Cron route at `/api/cron/steam-refresh`. It re
 
 Set `CRON_SECRET` in Vercel. The cron route requires `Authorization: Bearer $CRON_SECRET`. The schedule in `vercel.json` runs once daily in the 09:00 UTC hour. For intervals of at least 24 hours the daily job compares whole hours so a slight shift in start time cannot cost an extra day. Opening Home can catch up an overdue check, including shorter intervals. There is no background timer in the browser.
 
-**Sync now** checks saved, enabled Steam accounts on demand even when automatic checks are off. The authenticated `POST /api/import/steam/refresh` uses the signed-in user's saved profile and import preferences. Each refresh checks the entire owned library, processes up to 200 games per database batch and limits optional store and Deck requests to eight titles, prioritizing additions. Only new games qualify for automatic queue insertion. Existing choices and prior metadata survive a missing optional response.
+**Sync now** checks saved, enabled Steam accounts on demand even when automatic checks are off. The authenticated `POST /api/import/steam/refresh` uses the signed-in user's saved profile and import preferences. Each refresh checks the entire owned library and processes up to 200 games per database batch. Only new titles qualify for automatic queue insertion.
+
+### Metadata and estimates
+
+Scheduled and manual refreshes request up to 32 Store Browse records at once, starting with new titles. At most eight get individual ProtonDB or fallback Deck requests. Persisted attempt and success dates give untried, failed and stale games a turn. Failed records become eligible after a day, incomplete records after seven days and complete records after 21 days. The batch limit can extend those intervals. Review scores are the Steam positive percentage. Steam's ranked tags provide broad genre hints where published genres are absent. Unknown compatibility never replaces an official verdict. Check Settings for coverage.
+
+The existing protected cron also streams the [Game Gauntlets catalog](https://github.com/leinstay/steamdb) about once a month for enabled accounts. The compressed download was about 59 MB in December 2026, shared across due accounts, outside the ownership transaction. It sends no library data. It accepts positive HowLongToBeat main-story hours for single-player entries with matching Steam IDs and URLs, dropping duplicate Steam IDs and ambiguous Steam-to-HowLongToBeat links. These community estimates can be wrong. Saved hours take precedence, open-ended games remain ongoing, and failures retain the previous estimate. The catalog is never downloaded while opening the board or using Sync now.
+
+### Windows installation detection
+
+From the project folder on the PC that runs Steam, use Windows PowerShell as the player. The script targets the production tracker. Forks must change its destination first.
+
+1. Preview the IDs with `./scripts/steam-installations.ps1 -ScanOnly`.
+2. In Settings, open the PC connection under Steam library. Create a key and paste it at the hidden prompt after running `./scripts/steam-installations.ps1 -Install`. Keep the key private. Replacing it invalidates the old key.
+3. Check Settings for the last report and matched count. Use `./scripts/steam-installations.ps1 -SyncNow` to force a report. Steam library Sync now is separate.
+
+The per-user Windows task checks Steam manifests every 30 minutes while signed in. It reports app IDs on changes and daily. It skips incomplete or empty scans. It keeps its script, local state and Windows-protected key under `%LOCALAPPDATA%\GameBacklogManager\SteamInstallations`. Server-side storage contains a digest and the latest matched app IDs for the paired Steam profile. The upload endpoint cannot edit games. Manual installed and uninstalled choices win until you choose **Use PC detection** in the game's menu. Before detection, the tracker could distinguish only positive flags from the default false, so existing positive flags are pinned.
+
+To disconnect, choose Disconnect in Settings and run `./scripts/steam-installations.ps1 -Uninstall` on Windows. To update the task, rerun setup with a replacement key. The synthetic scanner checks run with `./scripts/steam-installations.test.ps1`.
 
 ## Deployment
 

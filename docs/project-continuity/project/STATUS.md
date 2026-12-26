@@ -20,6 +20,13 @@ The continuity install is documentation and validation only. It does not change 
 
 ## Recently Completed
 
+### December 26, 2026
+
+- Phase 2.5 replaces failed multi-app Store details calls with Store Browse, maps Steam tags and features, separates Steam review percentages from Metacritic, protects established Deck results and prioritizes new and overdue entries. Migration `0006_steam_enrichment.sql` adds attempt dates, independent community estimates, per-account PC snapshots and explicit installation overrides.
+- The production backfill matched 676 of 678 games using exact Steam IDs. It found 671 tag lists, 670 genre lists, 670 review scores, 656 release years, 605 official Deck results and 481 community main-story estimates. Seven queued titles still needed classification. Checksums of all 611 ranks and locks, saved player choices and play history matched before and after. The scan matched 26 installations, including 12 queued games. A snapshot alone does not indicate an active Windows task.
+- Steam Store refresh now requests at most 32 entries, including up to eight individual compatibility checks. The existing daily cron can stream a monthly community duration update. The first production cron after the change still needs observation. The Settings page shows coverage, last PC report and pairing controls.
+- Validation included a disposable PostgreSQL backfill with a repeat run and zero protected changes, per-owner permissions, installation overrides, key rotation and revocation, throttled retries and independent duration refresh. Windows scanner tests used synthetic manifests and a read-only local scan.
+
 ### December 25, 2026
 
 - Phase 1 adds cross-section swaps, start and targeted pause, group edits up to 100 games, keyboard navigation and a 15-second Undo on Home and Queue. Undo checks affected fields against the latest state, preserves unrelated changes and expires on the server.

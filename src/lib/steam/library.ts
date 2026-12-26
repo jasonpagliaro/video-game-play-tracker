@@ -22,6 +22,7 @@ export type SteamLibraryGame = {
   playtimeLinuxMinutes: number | null;
   lastPlayed: Date | null;
   steamReviewScore: number | null;
+  steamReviewSummary?: string | null;
   releaseYear: number | null;
   genres: string[] | null;
   tags: string[] | null;
@@ -48,6 +49,7 @@ export type SteamLibraryPreviewRow = {
 };
 
 export type SteamLibrarySyncData = {
+  metadataAttemptedAppIds?: number[];
   identifier: string;
   account: SteamAccountProfile;
   games: SteamLibraryGame[];
@@ -167,6 +169,7 @@ export function normalizeSteamOwnedGame(
       playtimeLinuxMinutes,
       lastPlayed,
       steamReviewScore,
+      steamReviewSummary: metadata?.steamReviewSummary ?? null,
       releaseYear,
       genres,
       tags,

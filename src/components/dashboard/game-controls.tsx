@@ -29,7 +29,7 @@ export type Controls = {
   last?: string;
   show: (dialog: GameDialog) => void;
   bulk: (games: PlayGame[], command: BoardBatch["command"], days?: number) => void;
-  run: (game: PlayGame, command: QueueCommand | PlayCommand | "installed", options?: {
+  run: (game: PlayGame, command: QueueCommand | PlayCommand | "installed" | "detect", options?: {
     days?: number;
     replacementGameId?: string;
     targetGameId?: string;
@@ -95,6 +95,8 @@ export function MoreActions({ game, controls }: Props) {
         )}
         <DropdownMenuItem onSelect={() => show({ kind: "note", game })}><Bookmark />{game.note ? "Edit" : "Add"} note</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => run(game, "installed")}><Monitor />Mark {game.installed ? "uninstalled" : "installed"}</DropdownMenuItem>
+        {game.manualInstall && game.detectedInstalled != null &&
+          <DropdownMenuItem onSelect={() => run(game, "detect")}><Monitor />Use PC detection ({game.detectedInstalled ? "installed" : "uninstalled"})</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild><Link prefetch={false} href={`/games/${game.id}`}><Info />Game details</Link></DropdownMenuItem>
         {store && <DropdownMenuItem asChild><a href={store} target="_blank" rel="noreferrer"><ExternalLink />Steam store</a></DropdownMenuItem>}

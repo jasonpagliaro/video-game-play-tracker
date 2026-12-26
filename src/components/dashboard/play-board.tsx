@@ -66,9 +66,10 @@ export function PlayBoard({ library, sync, queuePage = false }: {
       setDialog(null);
       startTransition(async () => {
         try {
-          if (command === "installed") {
-            const result = await autoSaveGameFieldAction({ gameId: game.id, field: "installed", value: !game.installed });
+          if (command === "installed" || command === "detect") {
+            const result = await autoSaveGameFieldAction({ gameId: game.id, field: "installed", value: command === "detect" ? null : !game.installed });
             if (!result.ok) toast.error(result.message);
+            else if (command === "detect") toast.success("Using PC detection");
             else toast.success(game.installed ? "Marked uninstalled" : "Marked installed");
             return;
           }
@@ -221,7 +222,7 @@ export function PlayBoard({ library, sync, queuePage = false }: {
                                 !searching && tab === "recent" ? game.addedLabel : null,
                                 !searching && tab === "inbox" ? game.activityPending ? "Played on Steam" : "New game" : null,
                                 game.queuePosition == null ? game.state : null,
-                                game.category, game.playtimeMinutes ? game.played : null,
+                                game.installed ? "Installed" : null, game.category, game.playtimeMinutes ? game.played : null,
                                 game.resumeNote || game.note,
                               ].filter(Boolean).join(" · ") || game.played}
                             </span>

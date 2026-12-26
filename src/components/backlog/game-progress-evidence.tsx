@@ -10,12 +10,15 @@ import {
   getSteamDeckCompatibilityCategoryLabel,
   hasDeckPlayabilityData,
 } from "@/lib/steam/deck-playability";
+import { isRecord } from "@/lib/steam/metadata";
 import { cn } from "@/lib/utils";
 
 type GameProgressEvidenceGame = Pick<
   Game,
   | "playtimeMinutes"
   | "estimatedHours"
+  | "mainStoryHours"
+  | "mainStorySourceId"
   | "lastPlayed"
   | "backlogSlot"
   | "completionType"
@@ -24,7 +27,11 @@ type GameProgressEvidenceGame = Pick<
   | "steamReviewScore"
   | "releaseYear"
   | "installed"
+  | "installOverride"
+  | "detectedInstalled"
+  | "installScannedAt"
   | "currentRotation"
+  | "coopRotation"
   | "steamDeckCompatibilityCategory"
   | "steamDeckCompatibilityItems"
   | "protondbTier"
@@ -32,10 +39,14 @@ type GameProgressEvidenceGame = Pick<
   | "protondbScore"
   | "protondbReportCount"
   | "deckPlayabilityUpdatedAt"
->;
+> & Partial<Pick<Game, "genres" | "tags" | "rawImportMetadata">>;
 
 export function GameProgressEvidence({ game }: { game: GameProgressEvidenceGame }) {
   const metrics = getPlaytimeMetrics(game);
+  const manual = game.installOverride != null;
+  const detected = game.detectedInstalled;
+  const scanDate = game.installScannedAt ? ` · ${formatDate(game.installScannedAt)}` : "";
+  const installSource = manual ? "Manual override" : detected != null ? `PC scan${scanDate}` : "Tracker";
 
   return (
     <>
@@ -43,22 +54,72 @@ export function GameProgressEvidence({ game }: { game: GameProgressEvidenceGame 
         <CardHeader>
           <CardTitle className="text-base">Steam and progress</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-2 text-sm">
-          <Detail label="Playtime" value={metrics.played} />
-          <Detail label="Estimated time used" value={metrics.progress} />
-          <Detail label="Remaining" value={metrics.remaining} />
-          <Detail label="Typical finish" value={metrics.typicalFinish} />
-          <Detail label="Estimate basis" value={metrics.basis} />
-          <Detail label="Last played" value={metrics.lastPlayed} />
-          <Detail label="Achievements" value={formatPercent(game.achievementPercent)} />
-          <Detail label="Last synced" value={formatDate(game.lastSyncedAt)} />
-          <Detail label="Review score" value={game.steamReviewScore?.toString() ?? "-"} />
-          <Detail label="Release year" value={game.releaseYear?.toString() ?? "-"} />
-          <Detail label="Installed" value={game.installed ? "Yes" : "No"} />
-          <Detail label="Current rotation" value={game.currentRotation ? "Yes" : "No"} />
+        <CardContent>
+          <dl>
+            <StoreDetails game={game} />
+            <Detail label="Installed" value={`${game.installed ? "Yes" : "No"} · ${installSource}`} />
+            {manual && detected != null && (
+              <Detail label="PC scan" value={`${detected ? "Detected" : "Not detected"}${scanDate}`} />
+            )}
+            <Detail label="Current rotation" value={game.coopRotation ? "Co-op" : game.currentRotation ? "Solo" : "No"} />
+            <Detail label="Playtime" value={metrics.played} />
+            <Detail label="Estimated time used" value={metrics.progress} />
+            <Detail label="Remaining" value={metrics.remaining} />
+            <Detail label="Typical finish" value={metrics.typicalFinish} />
+            <Detail label="Estimate basis" value={metrics.basis} />
+            {metrics.basis.includes("HowLongToBeat") && game.mainStorySourceId && (
+              <div className="py-1 text-right text-xs"><dt className="sr-only">Estimate source</dt><dd>
+                <a href={`https://howlongtobeat.com/game/${game.mainStorySourceId}`} target="_blank" rel="noreferrer" className="underline">
+                  Check main story estimate
+                </a>
+              </dd></div>
+            )}
+            <Detail label="Achievements" value={formatPercent(game.achievementPercent)} />
+            <Detail label="Last played" value={metrics.lastPlayed} />
+            <Detail label="Last synced" value={formatDate(game.lastSyncedAt)} />
+          </dl>
         </CardContent>
       </Card>
       <DeckEvidenceCard game={game} />
+    </>
+  );
+}
+
+function StoreDetails({ game }: { game: GameProgressEvidenceGame }) {
+  const raw = game.rawImportMetadata?.store;
+  const store = isRecord(raw) ? raw : {};
+  const count = store.steamReviewCount;
+  const reviews = typeof count === "number" && count > 0
+    ? ` · ${count.toLocaleString("en-US")} ${count === 1 ? "review" : "reviews"}` : "";
+
+  // Steam appends feature categories to the ranked tags. Keep modes and
+  // controller support separate, and use the remaining tags in Steam order.
+  const tags = game.tags ?? [];
+  const features = new Set(tags.map((tag) => tag.toLowerCase()));
+  const controller = features.has("full controller support") ? "Full"
+    : features.has("partial controller support") ? "Partial"
+    : store.controllerSupport === "full" || store.controllerSupport === "partial" || store.controllerSupport === "none"
+      ? titleCase(store.controllerSupport) : null;
+  const coopModes = [
+    features.has("online co-op") && "Online",
+    features.has("lan co-op") && "LAN",
+    features.has("shared/split screen co-op") ? "Shared/split screen" : features.has("local co-op") && "Local",
+  ].filter(Boolean);
+  const coop = coopModes.join(" · ") || (features.has("co-op") ? "Supported" : null);
+  const genres = game.genres ?? [];
+  const ranked = Array.isArray(store.tagIds) ? tags.slice(0, store.tagIds.length) : tags;
+  const highlights = ranked.filter((tag) => !genres.includes(tag) && !/co-op|controller/i.test(tag));
+
+  return (
+    <>
+      {game.steamReviewScore != null && (
+        <Detail label="Steam reviews" value={`${formatPercent(game.steamReviewScore)} positive${reviews}`} />
+      )}
+      <Detail label="Release year" value={game.releaseYear?.toString()} />
+      <Detail label="Genres" value={genres.slice(0, 3).join(" · ")} />
+      <Detail label="Top tags" value={highlights.slice(0, 4).join(" · ")} />
+      <Detail label="Controller" value={controller} />
+      <Detail label="Co-op" value={coop} />
     </>
   );
 }
@@ -71,19 +132,21 @@ function DeckEvidenceCard({ game }: { game: GameProgressEvidenceGame }) {
       <CardHeader>
         <CardTitle className="text-base">Deck experience</CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-2 text-sm">
+      <CardContent>
         {hasDeckPlayabilityData(game) ? (
           <>
-            <Detail label="Experience" value={getDeckExperienceLabel(game)} />
-            <Detail
-              label="Steam"
-              value={getSteamDeckCompatibilityCategoryLabel(game.steamDeckCompatibilityCategory)}
-            />
-            <Detail label="ProtonDB" value={getProtonDbTierLabel(game.protondbTier)} />
-            <Detail label="Confidence" value={game.protondbConfidence ? titleCase(game.protondbConfidence) : "-"} />
-            <Detail label="Reports" value={formatProtonDbReportCount(game.protondbReportCount)} />
-            <Detail label="ProtonDB score" value={formatProtonDbScore(game.protondbScore)} />
-            <Detail label="Updated" value={formatDate(game.deckPlayabilityUpdatedAt)} />
+            <dl>
+              <Detail label="Experience" value={getDeckExperienceLabel(game)} />
+              <Detail
+                label="Steam"
+                value={getSteamDeckCompatibilityCategoryLabel(game.steamDeckCompatibilityCategory)}
+              />
+              <Detail label="ProtonDB" value={getProtonDbTierLabel(game.protondbTier)} />
+              <Detail label="Confidence" value={game.protondbConfidence ? titleCase(game.protondbConfidence) : null} />
+              <Detail label="Reports" value={formatProtonDbReportCount(game.protondbReportCount)} />
+              <Detail label="ProtonDB score" value={formatProtonDbScore(game.protondbScore)} />
+              <Detail label="Updated" value={formatDate(game.deckPlayabilityUpdatedAt)} />
+            </dl>
             {criteria.length ? (
               <div data-game-deck-criteria="playability" className="grid gap-1.5 border-t border-border/60 pt-2">
                 {criteria.map((item, index) => (
@@ -107,11 +170,12 @@ function DeckEvidenceCard({ game }: { game: GameProgressEvidenceGame }) {
   );
 }
 
-function Detail({ label, value }: { label: string; value: string }) {
+function Detail({ label, value }: { label: string; value?: string | null }) {
+  if (!value || value === "-") return null;
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-border/60 py-2 last:border-0">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="text-right font-mono text-xs">{value}</span>
+    <div className="flex items-baseline justify-between gap-3 border-b border-border/60 py-1.5 first:pt-0 last:border-0 last:pb-0">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right text-sm tabular-nums [overflow-wrap:anywhere]">{value}</dd>
     </div>
   );
 }

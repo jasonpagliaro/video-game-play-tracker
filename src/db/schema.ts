@@ -113,6 +113,9 @@ export const games = pgTable(
     achievementPercent: doublePrecision("achievement_percent"),
     steamReviewScore: integer("steam_review_score"),
     steamReviewSummary: text("steam_review_summary"),
+    storeAttemptedAt: timestamp("store_attempted_at", { withTimezone: true }),
+    storeEnrichedAt: timestamp("store_enriched_at", { withTimezone: true }),
+    installOverride: boolean("install_override"),
     releaseYear: integer("release_year"),
     genres: jsonb("genres").$type<string[] | null>(),
     tags: jsonb("tags").$type<string[] | null>(),
@@ -125,6 +128,8 @@ export const games = pgTable(
     deckPlayabilityUpdatedAt: timestamp("deck_playability_updated_at", { withTimezone: true }),
     deckPlayabilityRaw: jsonb("deck_playability_raw").$type<Record<string, unknown> | null>(),
     estimatedHours: doublePrecision("estimated_hours"),
+    mainStoryHours: doublePrecision("main_story_hours"),
+    mainStorySourceId: integer("main_story_source_id"),
     completionType: completionTypeEnum("completion_type").notNull().default("unknown"),
     backlogSlot: backlogSlotEnum("backlog_slot").notNull().default("experimental"),
     priorityScore: integer("priority_score").notNull().default(50),
@@ -205,9 +210,19 @@ export const steamAccounts = pgTable("steam_accounts", {
   apiKeyEncryptedOrEnvReference: text("api_key_encrypted_or_env_reference"),
   syncEnabled: boolean("sync_enabled").notNull().default(false),
   lastLibrarySyncAt: timestamp("last_library_sync_at", { withTimezone: true }),
+  durationCheckedAt: timestamp("duration_checked_at", { withTimezone: true }),
+  durationAttemptedAt: timestamp("duration_attempted_at", { withTimezone: true }),
   lastAchievementSyncAt: timestamp("last_achievement_sync_at", { withTimezone: true }),
   lastPlaytimeSyncAt: timestamp("last_playtime_sync_at", { withTimezone: true }),
   ...timestamps,
+});
+
+export const steamInstallations = pgTable("steam_installations", {
+  steamAccountId: uuid("steam_account_id").primaryKey().references(() => steamAccounts.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").unique(),
+  appIds: integer("app_ids").array().notNull().default([]),
+  scannedAt: timestamp("scanned_at", { withTimezone: true }),
+  paired: boolean("paired").generatedAlwaysAs(sql`token_hash is not null`),
 });
 
 export const rotationSlots = pgTable("rotation_slots", {

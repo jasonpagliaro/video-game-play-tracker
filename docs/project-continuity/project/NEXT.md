@@ -2,11 +2,11 @@
 
 ## Recommended Next Action
 
-Review [Phase 3](PROPOSED_CHANGES.md#roadmap-for-review) with the owner. Start with optional filters for tonight that preserve queue order. Decide which session-length and device signals are reliable before adding suggestions.
+Verify PC pairing and the next daily Steam check in Settings and the database. Then review [Phase 3](PROPOSED_CHANGES.md#roadmap-for-review) with the owner. Start with filters for installed, co-op and verified Deck titles that preserve queue order. Main-story hours do not measure session length.
 
 ## Current Work Mode
 
-Phases 1 and 2 are implemented. The most recent production sync observed was December 25 at 09:30 UTC, before the next scheduled check. When due, verify the next successful library run in `sync_runs` read-only. A manual sync inside the configured interval may make a scheduled run unnecessary. Phase 3 is queued for review.
+Phases 1, 2 and 2.5 are implemented. The December 26 metadata backfill and first scan were separate from ownership sync. When due, verify the next successful library run in `sync_runs` read-only. A manual sync inside the configured interval may make a scheduled run unnecessary. For PC detection, confirm a new report from the scheduled task. Phase 3 is queued for review.
 
 ## Boundaries
 

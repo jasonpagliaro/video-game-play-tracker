@@ -299,7 +299,7 @@ export function GameTable({
         cell: ({ row }) => (
           <div className="min-w-36 text-xs">
             <InterestBadge interest={row.original.personalInterest} />
-            <div className="mt-1 text-muted-foreground">Steam {row.original.steamReviewScore ?? "-"}</div>
+            <div className="mt-1 text-muted-foreground">Steam {row.original.steamReviewScore == null ? "-" : row.original.steamReviewScore + "% positive"}</div>
             <div className="text-muted-foreground">{formatDate(row.original.lastPlayed)}</div>
           </div>
         ),

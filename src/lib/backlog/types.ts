@@ -61,6 +61,8 @@ export type Game = {
   deckPlayabilityUpdatedAt: Date | null;
   deckPlayabilityRaw: Record<string, unknown> | null;
   estimatedHours: number | null;
+  mainStoryHours?: number | null;
+  mainStorySourceId?: number | null;
   completionType: CompletionType;
   backlogSlot: BacklogSlot;
   priorityScore: number;
@@ -73,6 +75,9 @@ export type Game = {
   reassessAfter: Date | null;
   status: GameStatus;
   installed: boolean;
+  installOverride?: boolean | null;
+  detectedInstalled?: boolean | null;
+  installScannedAt?: Date | null;
   currentRotation: boolean;
   coopRotation?: boolean;
   inboxPending?: boolean;
@@ -103,6 +108,9 @@ export type GameSummary = Pick<
   | "steamAppId"
   | "status"
   | "installed"
+  | "installOverride"
+  | "detectedInstalled"
+  | "installScannedAt"
   | "currentRotation"
   | "coopRotation"
   | "inboxPending"
@@ -122,6 +130,8 @@ export type GameSummary = Pick<
   | "playtimeMinutes"
   | "achievementPercent"
   | "estimatedHours"
+  | "mainStoryHours"
+  | "mainStorySourceId"
   | "steamReviewScore"
   | "steamReviewSummary"
   | "releaseYear"

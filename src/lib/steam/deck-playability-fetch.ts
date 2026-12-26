@@ -7,7 +7,7 @@ import {
   type SteamDeckCompatibilityCategory,
   type SteamDeckCompatibilityItem,
 } from "@/lib/steam/deck-playability";
-import { isRecord } from "@/lib/steam/metadata";
+import { isRecord, type SteamStoreMetadata } from "@/lib/steam/metadata";
 
 const STEAM_STORE_BASE = "https://store.steampowered.com";
 const PROTONDB_BASE = "https://www.protondb.com";
@@ -35,7 +35,10 @@ type ProtonDbPayload = {
 
 export async function fetchDeckPlayabilityForAppIds(
   appIds: number[],
-  options: { concurrency?: number; requestTimeoutMs?: number } = {},
+  options: {
+    concurrency?: number; requestTimeoutMs?: number; perAppLimit?: number;
+    metadataByAppId?: ReadonlyMap<number, SteamStoreMetadata>;
+  } = {},
 ): Promise<DeckPlayabilityFetchResult> {
   const validAppIds = [
     ...new Set(appIds.filter((appId) => Number.isInteger(appId) && appId > 0).map((appId) => Math.trunc(appId))),
@@ -45,8 +48,20 @@ export async function fetchDeckPlayabilityForAppIds(
   const concurrency = Math.max(1, Math.trunc(options.concurrency ?? DEFAULT_CONCURRENCY));
   const requestTimeoutMs = Math.max(1000, Math.trunc(options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS));
 
+  const detailed = new Set(validAppIds.slice(0, options.perAppLimit ?? validAppIds.length));
   await runWithConcurrency(validAppIds, concurrency, async (appId) => {
-    const result = await fetchDeckPlayabilityForAppId(appId, requestTimeoutMs);
+    const category = options.metadataByAppId?.get(appId)?.steamDeckCompatibilityCategory;
+    const official = category ? { category, items: null, raw: { source: "steam_store_browse", category } } : null;
+    if (!detailed.has(appId)) {
+      if (official) playabilityByAppId.set(appId, {
+        ...EMPTY_DECK_PLAYABILITY,
+        steamDeckCompatibilityCategory: official.category,
+        deckPlayabilityUpdatedAt: new Date(),
+        deckPlayabilityRaw: { steam: official.raw },
+      });
+      return;
+    }
+    const result = await fetchDeckPlayabilityForAppId(appId, requestTimeoutMs, official);
     if (result.playability) {
       playabilityByAppId.set(appId, result.playability);
     } else if (result.failed) {
@@ -99,10 +114,12 @@ export function normalizeProtonDbSummary(raw: unknown): ProtonDbPayload | null {
   };
 }
 
-async function fetchDeckPlayabilityForAppId(appId: number, requestTimeoutMs: number) {
+async function fetchDeckPlayabilityForAppId(
+  appId: number, requestTimeoutMs: number, official: SteamDeckCompatibilityPayload | null,
+) {
   let failed = false;
   const [steamResult, protonDbResult] = await Promise.all([
-    fetchSteamDeckCompatibility(appId, requestTimeoutMs).catch(() => {
+    official ?? fetchSteamDeckCompatibility(appId, requestTimeoutMs).catch(() => {
       failed = true;
       return null;
     }),

@@ -146,7 +146,7 @@ describe("Steam library normalization", () => {
       genres: [{ description: "Action" }],
       categories: [{ description: "Single-player" }],
       release_date: { coming_soon: false, date: "Nov 16, 2004" },
-      metacritic: { score: 96 },
+      reviews: { summary_filtered: { review_count: 230, percent_positive: 96 } },
     });
     expect(metadata).not.toBeNull();
 
@@ -257,7 +257,7 @@ describe("Steam Store metadata", () => {
     await expect(fetchSteamLibraryPreview(steamid64)).rejects.toThrow(/incomplete library/);
   });
 
-  it("normalizes Store appdetails metadata", () => {
+  it("never treats Metacritic as a Steam review percentage", () => {
     expect(
       normalizeSteamStoreAppMetadata({
         genres: [{ description: "RPG" }, { description: "Simulation" }],
@@ -269,7 +269,7 @@ describe("Steam Store metadata", () => {
       genres: ["RPG", "Simulation"],
       tags: ["Online Co-op"],
       releaseYear: 2016,
-      steamReviewScore: 89,
+      steamReviewScore: null,
     });
   });
 

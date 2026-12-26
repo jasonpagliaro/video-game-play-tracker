@@ -135,7 +135,7 @@ export async function autoSaveGameFieldAction(
     } else if (input.field === "dnfReason") {
       await updateGameFields(user, input.gameId, { dnfReason: input.value.trim() || null });
     } else if (input.field === "installed") {
-      if (typeof input.value !== "boolean") return { ok: false, message: "Invalid installed value." };
+      if (input.value !== null && typeof input.value !== "boolean") return { ok: false, message: "Invalid installed value." };
       await setInstalled(user, input.gameId, input.value);
     } else if (input.field === "currentRotation") {
       if (typeof input.value !== "boolean") return { ok: false, message: "Invalid rotation value." };

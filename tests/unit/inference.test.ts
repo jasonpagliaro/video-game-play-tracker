@@ -3,6 +3,15 @@ import { describe, expect, it } from "vitest";
 import { inferBacklogSlot, inferCompletionType } from "@/lib/backlog/inference";
 
 describe("deterministic game classification", () => {
+  it("distinguishes campaigns from optional multiplayer and low-ranked tags", () => {
+    const campaign = { title: "Craftsman", tags: ["FPS", "Action", "Online Co-op", "Strategy", "In-App Purchases", "Single-player"] };
+    expect(inferCompletionType(campaign)).toBe("completable");
+    expect(inferBacklogSlot(campaign)).toBe("action");
+    expect(inferCompletionType({ title: "Simple Craftsman" })).toBe("unknown");
+    expect(inferBacklogSlot({ title: "Gears", tags: ["Puzzle", "Short", "Adventure"] })).toBe("short");
+    expect(inferCompletionType({ title: "Arena", tags: ["Online PvP", "Action"] })).toBe("multiplayer");
+  });
+
   it("requires duration evidence before assigning Short", () => {
     const unknown = { title: "Unclassified title", playtimeMinutes: 17 };
     expect(inferBacklogSlot(unknown)).toBe("experimental");

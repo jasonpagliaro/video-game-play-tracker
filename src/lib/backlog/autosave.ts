@@ -63,7 +63,7 @@ export type AutoSaveGameFieldInput =
   | { gameId: string; field: "personalInterest"; value: PersonalInterest }
   | { gameId: string; field: "notes"; value: string }
   | { gameId: string; field: "dnfReason"; value: string }
-  | { gameId: string; field: "installed"; value: boolean }
+  | { gameId: string; field: "installed"; value: boolean | null }
   | { gameId: string; field: "currentRotation"; value: boolean; replacementGameId?: string };
 
 export type AutoSaveSettingsFieldInput =

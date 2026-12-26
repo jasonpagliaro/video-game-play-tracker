@@ -5,6 +5,7 @@ import { OPEN_ENDED_COMPLETION_TYPES } from "./constants";
 export type PlaytimeMetricSource = {
   playtimeMinutes: number | null | undefined;
   estimatedHours: number | null | undefined;
+  mainStoryHours?: number | null;
   lastPlayed: Date | string | null | undefined;
   backlogSlot?: BacklogSlot;
   completionType?: CompletionType;
@@ -84,6 +85,9 @@ function getEstimate(source: PlaytimeMetricSource): {
   if (savedEstimateMinutes != null) {
     return { minutes: savedEstimateMinutes, basis: "Game-specific estimate", openEnded: false };
   }
+
+  const story = getEstimateMinutes(source.mainStoryHours);
+  if (story != null) return { minutes: story, basis: "Community main story (HowLongToBeat)", openEnded: false };
 
   const fallbackHours =
     (source.backlogSlot ? FALLBACK_HOURS_BY_SLOT[source.backlogSlot] : undefined) ??

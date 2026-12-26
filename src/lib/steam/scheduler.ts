@@ -1,7 +1,7 @@
 import {
   applySteamLibraryImport,
   getDueSteamAutoRefreshAccounts,
-  getKnownSteamAppIds,
+  getSteamEnrichmentPlan,
   recordSteamAutoRefreshFailure,
   SteamRefreshSuperseded,
   type DueSteamAutoRefreshAccount,
@@ -70,7 +70,7 @@ async function refreshOneAccount(account: DueSteamAutoRefreshAccount, manual: bo
   try {
     const library = await fetchSteamLibraryPreview(account.steamid64, {
       sampleLimit: 0,
-      knownAppIds: await getKnownSteamAppIds(account.user),
+      ...await getSteamEnrichmentPlan(account.user),
     });
     const result = await applySteamLibraryImport({
       user: account.user,

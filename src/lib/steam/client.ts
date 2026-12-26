@@ -7,27 +7,28 @@ import {
   type SteamLibraryPreview,
 } from "./library";
 import { fetchDeckPlayabilityForAppIds } from "./deck-playability-fetch";
-import {
-  isRecord,
-  normalizeSteamStoreAppMetadata,
-  STORE_APPDETAILS_FILTERS,
-  type SteamStoreMetadata,
-  type SteamStoreMetadataFetchResult,
-} from "./metadata";
+import { fetchSteamStoreMetadataForAppIds, STORE_BATCH_SIZE } from "./store-browse";
+
+export { fetchSteamStoreMetadataForAppIds };
 
 const STEAM_API_BASE = "https://api.steampowered.com";
-const STEAM_STORE_API_BASE = "https://store.steampowered.com";
-const STORE_APPDETAILS_CHUNK_SIZE = 50;
-const METADATA_BATCH_SIZE = 8;
+const PER_APP_LIMIT = 8;
 
 // Keep optional store and Deck requests bounded independently of library size.
 // Purchases go first. Rotate remaining slots so existing titles get revisited.
-export function selectEnrichmentIds(appIds: number[], known: ReadonlySet<number>, now = Date.now()) {
+export function selectEnrichmentIds(
+  appIds: number[], known: ReadonlySet<number>, now = Date.now(), enrichmentOrder?: readonly number[],
+) {
   const valid = [...new Set(appIds.filter((id) => Number.isInteger(id) && id > 0))];
   const additions = valid.filter((id) => !known.has(id));
+  if (enrichmentOrder) {
+    const current = new Set(valid);
+    const due = enrichmentOrder.filter((id) => current.has(id) && known.has(id));
+    return [...new Set([...additions, ...due])].slice(0, STORE_BATCH_SIZE);
+  }
   const existing = valid.filter((id) => known.has(id));
-  const offset = (Math.floor(now / 86_400_000) * METADATA_BATCH_SIZE) % (existing.length || 1);
-  return [...additions, ...existing.slice(offset), ...existing.slice(0, offset)].slice(0, METADATA_BATCH_SIZE);
+  const offset = (Math.floor(now / 86_400_000) * PER_APP_LIMIT) % (existing.length || 1);
+  return [...additions, ...existing.slice(offset), ...existing.slice(0, offset)].slice(0, PER_APP_LIMIT);
 }
 
 type ResolveVanityResponse = {
@@ -57,24 +58,23 @@ type OwnedGamesResponse = {
 
 export async function fetchSteamLibraryPreview(
   identifier: string,
-  options: { sampleLimit?: number; enrichMetadata?: boolean; knownAppIds?: ReadonlySet<number> } = {},
+  options: {
+    sampleLimit?: number; enrichMetadata?: boolean;
+    knownAppIds?: ReadonlySet<number>; enrichmentOrder?: readonly number[];
+  } = {},
 ): Promise<SteamLibraryPreview> {
   const parsed = parseSteamIdentifier(identifier);
   const steamid64 = parsed.kind === "steamid64" ? parsed.steamid64 : await resolveVanityUrl(parsed.vanity);
   const [account, games] = await Promise.all([fetchPlayerSummary(steamid64), fetchOwnedGames(steamid64)]);
-  const appIds = selectEnrichmentIds(games.map((game) => Number(game.appid)), options.knownAppIds ?? new Set());
-  const [metadata, deckPlayability] =
-    options.enrichMetadata === false
-      ? [
-          { metadataByAppId: new Map(), failedAppIds: new Set<number>() },
-          { playabilityByAppId: new Map(), failedAppIds: new Set<number>() },
-        ]
-      : await Promise.all([
-          fetchSteamStoreMetadataForAppIds(appIds),
-          fetchDeckPlayabilityForAppIds(appIds, { requestTimeoutMs: 3000 }),
-        ]);
+  const appIds = options.enrichMetadata === false ? [] : selectEnrichmentIds(
+    games.map((game) => Number(game.appid)), options.knownAppIds ?? new Set(), Date.now(), options.enrichmentOrder,
+  );
+  const metadata = await fetchSteamStoreMetadataForAppIds(appIds);
+  const deckPlayability = await fetchDeckPlayabilityForAppIds(appIds, {
+    requestTimeoutMs: 3000, perAppLimit: PER_APP_LIMIT, metadataByAppId: metadata.metadataByAppId,
+  });
 
-  return buildSteamLibraryPreview({
+  const preview = buildSteamLibraryPreview({
     identifier,
     account,
     games,
@@ -84,37 +84,7 @@ export async function fetchSteamLibraryPreview(
     deckPlayabilityFailedAppIds: deckPlayability.failedAppIds,
     sampleLimit: options.sampleLimit,
   });
-}
-
-export async function fetchSteamStoreMetadataForAppIds(appIds: number[]): Promise<SteamStoreMetadataFetchResult> {
-  const validAppIds = [
-    ...new Set(appIds.filter((appId) => Number.isInteger(appId) && appId > 0).map((appId) => Math.trunc(appId))),
-  ];
-  const metadataByAppId = new Map<number, SteamStoreMetadata>();
-  const failedAppIds = new Set<number>();
-
-  for (let index = 0; index < validAppIds.length; index += STORE_APPDETAILS_CHUNK_SIZE) {
-    const chunk = validAppIds.slice(index, index + STORE_APPDETAILS_CHUNK_SIZE);
-    try {
-      const json = await fetchStoreAppDetails(chunk);
-      for (const appId of chunk) {
-        const entry = json[String(appId)];
-        const data = isRecord(entry) && entry.success === true ? entry.data : null;
-        const metadata = normalizeSteamStoreAppMetadata(data);
-        if (metadata) {
-          metadataByAppId.set(appId, metadata);
-        } else {
-          failedAppIds.add(appId);
-        }
-      }
-    } catch {
-      for (const appId of chunk) {
-        failedAppIds.add(appId);
-      }
-    }
-  }
-
-  return { metadataByAppId, failedAppIds };
+  return { ...preview, metadataAttemptedAppIds: appIds };
 }
 
 async function resolveVanityUrl(vanity: string) {
@@ -151,18 +121,6 @@ async function fetchOwnedGames(steamid64: string) {
     throw new Error("Steam returned an incomplete library. Try again later.");
   }
   return games;
-}
-
-async function fetchStoreAppDetails(appIds: number[]) {
-  const url = new URL("/api/appdetails", STEAM_STORE_API_BASE);
-  url.searchParams.set("appids", appIds.join(","));
-  url.searchParams.set("filters", STORE_APPDETAILS_FILTERS);
-
-  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(4000) });
-  if (!response.ok) {
-    throw new Error(`Steam Store metadata request failed with HTTP ${response.status}.`);
-  }
-  return (await response.json()) as Record<string, unknown>;
 }
 
 async function steamGetJson<T>(path: string, params: Record<string, string>) {

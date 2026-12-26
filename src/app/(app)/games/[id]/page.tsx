@@ -38,14 +38,14 @@ export default async function GameDetailPage({ params }: { params: Promise<{ id:
         <CompletionTypeBadge completionType={game.completionType} />
         <SyncStateBadge syncState={game.syncState} />
       </div>
-      <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,34%)]">
         <GameDetailEditor
           key={`${game.id}-${game.updatedAt.toISOString()}`}
           game={game}
           settings={settings}
           activeGames={games.filter((item) => item.currentRotation)}
         />
-        <div className="grid content-start gap-4">
+        <div className="grid min-w-0 content-start gap-4">
           <GameProgressEvidence game={game} />
           <StatusHistoryTimeline history={statusHistory} />
         </div>

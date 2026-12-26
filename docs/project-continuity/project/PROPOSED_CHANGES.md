@@ -8,12 +8,13 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 25, 2026. The owner selected Phases 1 and 2. Phase 3 is queued for review.
+Updated December 26, 2026. The owner selected Phases 1, 2 and 2.5. Phase 3 is queued for review.
 
 | Phase | State | Scope |
 | --- | --- | --- |
 | 1 | Implemented | [Undo](#undo-the-last-change), drag across sections, multi-select and keyboard shortcuts |
 | 2 | Implemented | [Inbox](#review-new-games-once), Steam activity detection, resume notes and separate co-op rotation |
+| 2.5 | Implemented | Steam metadata repair and backfill, ongoing enrichment, community duration estimates and Windows installation detection |
 | 3A | Proposed first | [Filter for tonight](#filter-for-tonight) by installed status, device, time and group |
 | 3B | Proposed | [Smarter deferrals and queue health](#smarter-deferrals-and-queue-health) |
 | 3C | Proposed | [Personalized suggestions](#personalized-suggestions) using explicit preferences |
@@ -26,7 +27,7 @@ Updated December 25, 2026. The owner selected Phases 1 and 2. Phase 3 is queued 
 - date: 2026-12-25
 - proposer: AI
 - problem: Finding a game for a particular device or group requires browsing individual entries or a wide table.
-- evidence: The queue has hundreds of games. The tracker already stores installation, co-op category and Steam Deck compatibility. Home currently searches title and Steam ID.
+- evidence: The December 26 backfill found 12 installed and 197 officially Deck Verified games in a 611-game queue. Use co-op support from Steam features independently of the player's co-op rotation and backlog category.
 - proposed change: Begin with installed, co-op and official Deck Verified filters. Add session length, controller preference and mood when coverage is reliable. Keep filters local to the current view.
 - affected files: src/lib/backlog/play-library.ts, src/components/dashboard/play-board.tsx
 - risk level: low

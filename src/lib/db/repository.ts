@@ -62,11 +62,13 @@ import type {
 import { isDatabaseConfigured } from "@/lib/env";
 import { fetchSteamStoreMetadataForAppIds } from "@/lib/steam/client";
 import { hasFreshSteamActivity } from "@/lib/steam/activity";
+import { planEnrichment } from "@/lib/steam/enrichment";
 import type { SteamLibraryGame, SteamLibrarySyncData } from "@/lib/steam/library";
 import type { SteamStoreMetadata } from "@/lib/steam/metadata";
 import { getSteamSyncIntervalHours, isSteamRefreshDue, validateSteamSyncInterval } from "@/lib/steam/auto-refresh";
 import { type AppUser, withSystemDb, withUserDb } from "./client";
 import { recordBoardChange } from "./board-undo";
+import { installationLookup } from "./installations";
 import type { BoardBatch } from "@/lib/backlog/board-batch";
 
 type GameRow = typeof gamesTable.$inferSelect;
@@ -168,7 +170,8 @@ export async function getGames(user: AppUser): Promise<GameSummary[]> {
       where: eq(games.userId, user.id),
       orderBy: [asc(games.queueRank), asc(games.title)],
     });
-    return rows.map(mapGameSummary);
+    const installation = await installationLookup(tx, user.id);
+    return rows.map(row => ({ ...mapGameSummary(row), ...installation(row) }));
   });
 }
 
@@ -179,7 +182,8 @@ export async function getFullGames(user: AppUser): Promise<Game[]> {
       where: eq(games.userId, user.id),
       orderBy: [asc(games.queueRank), asc(games.title)],
     });
-    return rows.map(mapGame);
+    const installation = await installationLookup(tx, user.id);
+    return rows.map(row => ({ ...mapGame(row), ...installation(row) }));
   });
 }
 
@@ -189,7 +193,9 @@ export async function getGame(user: AppUser, id: string): Promise<Game | null> {
     const row = await tx.query.games.findFirst({
       where: and(eq(games.userId, user.id), eq(games.id, id)),
     });
-    return row ? mapGame(row) : null;
+    if (!row) return null;
+    const installation = await installationLookup(tx, user.id);
+    return { ...mapGame(row), ...installation(row) };
   });
 }
 
@@ -268,12 +274,16 @@ export async function updateGameStatus(input: {
   });
 }
 
-export async function setInstalled(user: AppUser, gameId: string, installed: boolean, nextStatus?: GameStatus) {
+export async function setInstalled(user: AppUser, gameId: string, installed: boolean | null, nextStatus?: GameStatus) {
   if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
   return withUserDb(user, async (tx) => {
     await lockRotation(tx, user.id);
     const game = await tx.query.games.findFirst({ where: and(eq(games.userId, user.id), eq(games.id, gameId)) });
     if (!game) throw new Error("Game not found.");
+    if (installed === null) {
+      await tx.update(games).set({ installOverride: null }).where(and(eq(games.userId, user.id), eq(games.id, gameId)));
+      return;
+    }
     // Removing the installed flag must never silently park a game or remove it
     // from the current rotation. Only resolve the installation-only status.
     if (nextStatus && (installed || game.status !== "installed" || !["not_started", "parked"].includes(nextStatus))) {
@@ -285,7 +295,7 @@ export async function setInstalled(user: AppUser, gameId: string, installed: boo
     const patch = nextStatus === "parked" ? { ...buildParkForLaterPatch(await getSettingsForUser(tx, user.id)), coopRotation: false } : {};
     await tx
       .update(games)
-      .set({ ...patch, installed, status, updatedAt: new Date() })
+      .set({ ...patch, installed, installOverride: installed, status, updatedAt: new Date() })
       .where(and(eq(games.userId, user.id), eq(games.id, gameId)));
     await insertStatusHistoryIfChanged(tx, user.id, game, status, "Marked uninstalled");
   });
@@ -528,7 +538,10 @@ async function reclassifyGames(user: AppUser, gameIds: string[]) {
   );
 
   await withUserDb(user, async (tx) => {
-    for (const game of selected) {
+    await lockRotation(tx, user.id);
+    const latest = await tx.select().from(games)
+      .where(and(eq(games.userId, user.id), inArray(games.id, gameIds))).for("update");
+    for (const game of latest) {
       const patch = buildReclassificationPatch(game, metadata.metadataByAppId.get(game.steamAppId ?? 0));
       await tx
         .update(games)
@@ -694,12 +707,24 @@ export async function applyCsvImport(input: {
 
 export class SteamRefreshSuperseded extends Error {}
 
+export async function getSteamEnrichmentPlan(user: AppUser) {
+  if (!isDatabaseConfigured()) return planEnrichment([]);
+  return withUserDb(user, async (tx) => planEnrichment(await tx.select({
+    steamAppId: games.steamAppId,
+    storeAttemptedAt: games.storeAttemptedAt,
+    storeEnrichedAt: games.storeEnrichedAt,
+    currentRotation: games.currentRotation,
+    coopRotation: games.coopRotation,
+    queueRank: games.queueRank,
+    incomplete: sql<boolean>`coalesce(${games.tags}, '[]'::jsonb) = '[]'::jsonb
+      or coalesce(${games.genres}, '[]'::jsonb) = '[]'::jsonb
+      or ${games.releaseYear} is null or ${games.steamReviewScore} is null
+      or coalesce(${games.steamDeckCompatibilityCategory}, 'unknown') = 'unknown'`,
+  }).from(games).where(eq(games.userId, user.id))));
+}
+
 export async function getKnownSteamAppIds(user: AppUser) {
-  if (!isDatabaseConfigured()) return new Set<number>();
-  return withUserDb(user, async (tx) => {
-    const rows = await tx.select({ appId: games.steamAppId }).from(games).where(eq(games.userId, user.id));
-    return new Set(rows.flatMap(({ appId }) => appId == null ? [] : [appId]));
-  });
+  return (await getSteamEnrichmentPlan(user)).knownAppIds;
 }
 
 export async function applySteamLibraryImport(input: {
@@ -774,6 +799,7 @@ export async function applySteamLibraryImport(input: {
       manualBacklogSlot: games.manualBacklogSlot,
     }).from(games).where(and(eq(games.userId, input.user.id), sql`${games.steamAppId} is not null`));
     const previous = new Map(existing.map((game) => [game.steamAppId, game]));
+    const attempted = new Set(input.library.metadataAttemptedAppIds);
     const uniqueGames = new Map(input.library.games.map((game) => [game.steamAppId, game]));
     const rows = Array.from(uniqueGames.values(), (game) => {
       const saved = previous.get(game.steamAppId);
@@ -783,8 +809,10 @@ export async function applySteamLibraryImport(input: {
       const playtimeMinutes = sameOwner ? Math.max(saved.playtimeMinutes, game.playtimeMinutes) : game.playtimeMinutes;
       const lastPlayed = sameOwner && saved.lastPlayed && (!game.lastPlayed || game.lastPlayed < saved.lastPlayed)
         ? saved.lastPlayed : game.lastPlayed;
-      const tags = game.tags ?? saved?.tags ?? null;
-      const genres = game.genres ?? saved?.genres ?? null;
+      const store = game.rawImportMetadata.store as Record<string, unknown> | undefined;
+      const tags = game.tags?.length ? game.tags : saved?.tags ?? null;
+      const genres = saved?.genres?.length && store?.genreSource === "steam_tags"
+        ? saved.genres : game.genres?.length ? game.genres : saved?.genres ?? null;
       const steamReviewScore = game.steamReviewScore ?? saved?.steamReviewScore ?? null;
       const completionType = saved?.manualCompletionType ? saved.completionType : inferCompletionType({ ...game, tags, genres });
       const backlogSlot = saved?.manualBacklogSlot ? saved.backlogSlot : inferBacklogSlot({ ...game, tags, genres, completionType });
@@ -792,6 +820,8 @@ export async function applySteamLibraryImport(input: {
         ...game,
         userId: input.user.id,
         normalizedTitle: normalizeTitle(game.title),
+        storeAttemptedAt: attempted.has(game.steamAppId) || store ? now : null,
+        storeEnrichedAt: store ? now : null,
         playtimeMinutes,
         lastPlayed,
         inboxPending: decision === "review" || !!input.refresh,
@@ -837,24 +867,35 @@ export async function applySteamLibraryImport(input: {
             playtimeLinuxMinutes: sql`coalesce(excluded.playtime_linux_minutes, games.playtime_linux_minutes)`,
             lastPlayed: sql`coalesce(excluded.last_played, games.last_played)`,
             steamReviewScore: sql`excluded.steam_review_score`,
+            steamReviewSummary: sql`coalesce(excluded.steam_review_summary, games.steam_review_summary)`,
+            storeAttemptedAt: sql`coalesce(excluded.store_attempted_at, games.store_attempted_at)`,
+            storeEnrichedAt: sql`coalesce(excluded.store_enriched_at, games.store_enriched_at)`,
             releaseYear: sql`coalesce(excluded.release_year, games.release_year)`,
             genres: sql`excluded.genres`,
             tags: sql`excluded.tags`,
-            steamDeckCompatibilityCategory: sql`coalesce(excluded.steam_deck_compatibility_category, games.steam_deck_compatibility_category)`,
-            steamDeckCompatibilityItems: sql`coalesce(excluded.steam_deck_compatibility_items, games.steam_deck_compatibility_items)`,
+            steamDeckCompatibilityCategory: sql`coalesce(nullif(excluded.steam_deck_compatibility_category, 'unknown'), games.steam_deck_compatibility_category)`,
+            steamDeckCompatibilityItems: sql`case when nullif(excluded.steam_deck_compatibility_category, 'unknown') is not null
+              and games.steam_deck_compatibility_category is distinct from excluded.steam_deck_compatibility_category
+              then excluded.steam_deck_compatibility_items
+              else coalesce(nullif(excluded.steam_deck_compatibility_items, '[]'::jsonb), games.steam_deck_compatibility_items) end`,
             protondbTier: sql`coalesce(excluded.protondb_tier, games.protondb_tier)`,
             protondbConfidence: sql`coalesce(excluded.protondb_confidence, games.protondb_confidence)`,
             protondbScore: sql`coalesce(excluded.protondb_score, games.protondb_score)`,
             protondbReportCount: sql`coalesce(excluded.protondb_report_count, games.protondb_report_count)`,
             deckPlayabilityUpdatedAt: sql`coalesce(excluded.deck_playability_updated_at, games.deck_playability_updated_at)`,
-            deckPlayabilityRaw: sql`coalesce(excluded.deck_playability_raw, games.deck_playability_raw)`,
+            deckPlayabilityRaw: sql`case when excluded.deck_playability_raw is null then games.deck_playability_raw
+              else coalesce(games.deck_playability_raw, '{}'::jsonb) || excluded.deck_playability_raw end`,
             completionType: sql`case when games.manual_completion_type then games.completion_type else excluded.completion_type end`,
             backlogSlot: sql`case when games.manual_backlog_slot then games.backlog_slot else excluded.backlog_slot end`,
-            priorityScore: sql`excluded.priority_score`,
+            // Priority may have been set by hand. Sync scores new games only.
             syncState: sql`case when games.sync_state = 'ignored' then games.sync_state else excluded.sync_state end`,
             lastSeenInSyncAt: now,
             lastSyncedAt: now,
-            rawImportMetadata: sql`coalesce(games.raw_import_metadata, '{}'::jsonb) || excluded.raw_import_metadata`,
+            rawImportMetadata: sql`coalesce(games.raw_import_metadata, '{}'::jsonb) || excluded.raw_import_metadata ||
+              case when excluded.raw_import_metadata ? 'store' then jsonb_build_object('store',
+                coalesce(games.raw_import_metadata->'store', '{}'::jsonb) ||
+                jsonb_strip_nulls(excluded.raw_import_metadata->'store'))
+              else '{}'::jsonb end`,
           },
         }).returning({ id: games.id, steamAppId: games.steamAppId });
       for (const row of saved) {
@@ -1717,11 +1758,12 @@ export function statusForImportDecision(
 }
 
 export function buildReclassificationPatch(game: GameRow, metadata?: SteamStoreMetadata) {
-  const genres = metadata?.genres ?? game.genres;
+  const genres = metadata?.raw.genreSource === "steam_tags" && game.genres?.length
+    ? game.genres : metadata?.genres ?? game.genres;
   const tags = metadata?.tags ?? game.tags;
   const releaseYear = metadata?.releaseYear ?? game.releaseYear;
   const steamReviewScore = metadata?.steamReviewScore ?? game.steamReviewScore;
-  const completionType = inferCompletionType({ title: game.title, tags, genres });
+  const completionType = game.manualCompletionType ? game.completionType : inferCompletionType({ title: game.title, tags, genres });
   const backlogSlot = inferBacklogSlot({
     title: game.title,
     tags,
@@ -1853,6 +1895,8 @@ function mapGame(row: GameRow): Game {
     deckPlayabilityUpdatedAt: row.deckPlayabilityUpdatedAt,
     deckPlayabilityRaw: row.deckPlayabilityRaw,
     estimatedHours: row.estimatedHours,
+    mainStoryHours: row.mainStoryHours,
+    mainStorySourceId: row.mainStorySourceId,
     completionType: row.completionType,
     backlogSlot: row.backlogSlot,
     priorityScore: row.priorityScore,
@@ -1915,6 +1959,8 @@ function mapGameSummary(game: Omit<GameRow, "rawImportMetadata" | "deckPlayabili
     playtimeMinutes: game.playtimeMinutes,
     achievementPercent: game.achievementPercent,
     estimatedHours: game.estimatedHours,
+    mainStoryHours: game.mainStoryHours,
+    mainStorySourceId: game.mainStorySourceId,
     steamReviewScore: game.steamReviewScore,
     steamReviewSummary: game.steamReviewSummary,
     releaseYear: game.releaseYear,
@@ -1969,7 +2015,7 @@ function mapQueueCandidate(row: GameRow): QueueCandidate {
     completionType: row.completionType,
     priorityScore: row.priorityScore,
     personalInterest: row.personalInterest,
-    estimatedHours: row.estimatedHours,
+    estimatedHours: row.estimatedHours ?? (OPEN_ENDED_COMPLETION_TYPES.includes(row.completionType) ? null : row.mainStoryHours),
     queueLocked: row.queueLocked,
     queueRank: row.queueRank,
     tags: row.tags,

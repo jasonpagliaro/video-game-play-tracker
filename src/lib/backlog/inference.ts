@@ -13,10 +13,8 @@ const liveServiceTerms = [
   "battle pass",
   "battlepass",
   "extraction shooter",
-  "in-app purchases",
   "persistent online",
   "seasonal",
-  "season pass",
 ];
 const sandboxTerms = [
   "sandbox",
@@ -60,7 +58,7 @@ const strategyTerms = [
   "card battler",
   "card game",
 ];
-const rpgTerms = ["rpg", "role-playing", "open world", "jrpg", "crpg"];
+const rpgTerms = ["rpg", "role-playing", "jrpg", "crpg"];
 const narrativeTerms = ["story", "narrative", "visual novel", "interactive fiction", "adventure"];
 const actionTerms = [
   "action",
@@ -78,7 +76,7 @@ const actionTerms = [
   "beat 'em up",
   "hack and slash",
 ];
-const coopTerms = ["co-op", "coop", "cooperative", "online co-op", "lan co-op", "shared/split screen"];
+const coopTerms = ["co-op", "coop", "cooperative", "online co-op", "lan co-op", "local co-op"];
 
 const knownCompletionTypeOverrides: Record<string, CompletionType> = {
   [normalizeTitle("Arc Raiders")]: "live_service",
@@ -88,12 +86,23 @@ const knownCompletionTypeOverrides: Record<string, CompletionType> = {
   [normalizeTitle("Enshrouded")]: "sandbox",
 };
 
-function haystack(title: string, tags?: string[] | null, genres?: string[] | null) {
-  return [title, ...(tags ?? []), ...(genres ?? [])].join(" ").toLowerCase();
+// Steam ranks community tags. Low-ranked tags and secondary features such as
+// in-app purchases or an optional PvP mode are poor evidence of the core loop.
+function signals(input: { title: string; tags?: string[] | null; genres?: string[] | null }) {
+  const tags = (input.tags ?? []).map(tag => tag.trim().toLowerCase());
+  const top = tags.slice(0, 8);
+  const genres = (input.genres ?? []).map(genre => genre.trim().toLowerCase());
+  const text = [input.title, ...top, ...genres].join(" ").toLowerCase();
+  const single = tags.some(tag => ["single-player", "singleplayer", "single player"].includes(tag));
+  return { top, text, single, genres, tags };
 }
 
+const patterns = new Map<string, RegExp>();
 function includesAny(text: string, terms: string[]) {
-  return terms.some((term) => text.includes(term));
+  return terms.some(term => {
+    if (!patterns.has(term)) patterns.set(term, new RegExp(`\\b${term}\\b`));
+    return patterns.get(term)!.test(text);
+  });
 }
 
 export function inferCompletionType(input: {
@@ -104,12 +113,15 @@ export function inferCompletionType(input: {
   const titleOverride = knownCompletionTypeOverrides[normalizeTitle(input.title)];
   if (titleOverride) return titleOverride;
 
-  const text = haystack(input.title, input.tags, input.genres);
+  const { text, top, single } = signals(input);
   if (includesAny(text, liveServiceTerms)) return "live_service";
   if (includesAny(text, roguelikeTerms)) return "roguelike";
-  if (includesAny(text, multiplayerTerms)) return "multiplayer";
-  if (includesAny(text, sandboxTerms)) return "sandbox";
   if (includesAny(text, endlessTerms)) return "endless";
+  if (includesAny(top.slice(0, 5).join(" "), ["sandbox", "open world survival craft", "city builder", "colony sim"])) return "sandbox";
+  if (!single && includesAny(text, multiplayerTerms)) return "multiplayer";
+  if (single && includesAny(text, ["story rich", "campaign", "adventure", "puzzle", "rpg", "action", "platformer"])) return "completable";
+  if (includesAny(text, sandboxTerms)) return "sandbox";
+  if (single) return "completable";
   if (
     includesAny(text, [
       ...horrorTerms,
@@ -132,16 +144,26 @@ export function inferBacklogSlot(input: {
   completionType?: CompletionType;
   playtimeMinutes?: number;
 }): BacklogSlot {
-  const text = haystack(input.title, input.tags, input.genres);
+  const { text, top, tags } = signals(input);
   const completionType = input.completionType ?? inferCompletionType(input);
+  if (tags.includes("short") && !OPEN_ENDED_COMPLETION_TYPES.includes(completionType)) return "short";
+  if (completionType === "multiplayer" && includesAny(top.slice(0, 4).join(" "), coopTerms)) return "coop";
+  // Prefer a specific, highly ranked label over broad secondary genres.
+  for (const tag of top.slice(0, 5)) {
+    if (includesAny(tag, horrorTerms)) return "horror";
+    if (includesAny(tag, puzzleTerms)) return "puzzle";
+    if (includesAny(tag, ["rpg", "jrpg", "crpg", "role-playing"])) return "rpg_long";
+    if (includesAny(tag, ["strategy", "city builder", "rts", "4x", "deckbuilder", "tactics", "management"])) return "strategy";
+    if (includesAny(tag, ["visual novel", "story rich", "interactive fiction", "walking simulator"])) return "narrative";
+    if (includesAny(tag, ["shooter", "fps", "souls-like", "platformer", "racing", "sports", "metroidvania"])) return "action";
+  }
   if (includesAny(text, horrorTerms)) return "horror";
   if (includesAny(text, puzzleTerms)) return "puzzle";
   if (includesAny(text, strategyTerms)) return "strategy";
   if (includesAny(text, rpgTerms)) return "rpg_long";
-  if (includesAny(text, narrativeTerms)) return "narrative";
   if (includesAny(text, actionTerms)) return "action";
+  if (includesAny(text, narrativeTerms)) return "narrative";
   if (includesAny(text, coopTerms)) return "coop";
-  if (input.tags?.some((tag) => tag.trim().toLowerCase() === "short")) return "short";
   if (OPEN_ENDED_COMPLETION_TYPES.includes(completionType)) return "parking_lot";
   return "experimental";
 }
