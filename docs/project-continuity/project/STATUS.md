@@ -22,6 +22,10 @@ The continuity install is documentation and validation only. It does not change 
 
 ### December 26, 2026
 
+- Phase 5A adds scoped previews and stale checks for persisted sorts, protects hidden selections and invalidates CSV previews on file changes. The existing single-step Undo now covers table bulk edits, pinning, rotation management and sorting.
+- Phase 5B separates Steam evidence from personal decisions. Library review is optional and read-only. Home distinguishes a first check-in from one already due. Stats identify queue share, distinct outcomes and the location of category clusters. [Decision 0008](DECISIONS/0008-queue-and-review.md) records the boundaries.
+- Local validation passed all 304 unit and component tests, lint, the production build and all ten PostgreSQL suites. A synthetic 611-game queue exercised preview, cancellation, stale rejection, protected positions, atomic capacity checks and restoration of saved values after Undo. No migration, reclassification, backfill or scheduled job is part of this release.
+
 - Phases 4A–4C add Steam shortcuts and explicit Start or Swap inside the picker, Mac discovery and batch additions inside Bedtime, and return navigation and a position jump for long queues. [Decision 0007](DECISIONS/0007-picker-and-queue-context.md) covers the behavior. No schema change.
 - Windows and an isolated preview passed 298 unit and component tests, lint, the production build and continuity validation. All nine PostgreSQL suites passed with an isolated database. Chromium with synthetic games checked picker swap cancellation, jump and return to a deep row and adding two Mac suggestions at 320, 390 and 1280 px. Steam client launches were not exercised.
 

@@ -16,7 +16,7 @@ export default async function RotationPage() {
         title="Manage rotation"
         description={`${active.length} of ${settings.maxActiveRotationCount} games active`}
       />
-      <WarningPanel warnings={summarizeWarnings(games, settings).filter((warning) => warning.code.includes("rotation") || warning.code.includes("active"))} />
+      <WarningPanel scope="rotation" warnings={summarizeWarnings(games, settings).filter((warning) => warning.code.includes("rotation") || warning.code.includes("active"))} />
       <RotationFillPanel games={games} settings={settings} title="Add from Next Up" />
       {active.length > 0 && <GameTable games={active} settings={settings} view="rotation" />}
     </div>

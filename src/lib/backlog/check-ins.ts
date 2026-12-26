@@ -29,6 +29,7 @@ export type CheckInGame = {
   playtimeMinutes: number;
   checkIn: CheckInSummary | null;
   checkInDue: boolean;
+  firstCheckIn?: boolean;
 };
 
 export type CheckInEntry = CheckInSummary & {
@@ -68,4 +69,14 @@ export function isCheckInDue(game: GameSummary, settings: AppSettings, now: Date
   const hours = settings.checkinIntervalHoursPlayed;
   return (days > 0 && since != null && now.getTime() - since >= days * 86_400_000) ||
     (hours > 0 && previous?.minutes != null && game.playtimeMinutes - previous.minutes >= hours * 60);
+}
+
+// When no enabled interval can run yet, offer a baseline without calling the game overdue.
+export function needsCheckInBaseline(game: GameSummary, settings: AppSettings) {
+  if (!game.currentRotation && !game.coopRotation) return false;
+  const days = settings.checkinIntervalDays > 0;
+  const hours = settings.checkinIntervalHoursPlayed > 0;
+  if (days && (game.checkIn || game.dateStarted)) return false;
+  if (hours && game.checkIn?.minutes != null) return false;
+  return days || hours;
 }

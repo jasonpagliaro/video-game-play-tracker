@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmForceNext } from "./force-next";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -317,9 +318,13 @@ function ForceNextQueueButton({
   disabled?: boolean;
 }) {
   return (
-    <form action={action}>
+    <form action={action} onSubmit={event => { if (!confirmForceNext(game)) event.preventDefault(); }}>
       <input type="hidden" name="gameId" value={game.id} />
       <input type="hidden" name="command" value="force_next_in_queue" />
+      <input type="hidden" name="expectedStatus" value={game.status} />
+      <input type="hidden" name="expectedRank" value={game.queueRank ?? ""} />
+      <input type="hidden" name="expectedDependency" value={game.deferUntilGameId ?? ""} />
+      <input type="hidden" name="expectedSkipUntil" value={game.rotationSkipUntil?.getTime() ?? ""} />
       <PendingSubmitButton
         size="sm"
         variant="secondary"
@@ -350,5 +355,5 @@ function canAddToQueue(game: Game) {
 }
 
 function canForceNextInQueue(game: Game) {
-  return !game.currentRotation && !game.coopRotation;
+  return !game.currentRotation && !game.coopRotation && !game.queueLocked && game.syncState !== "missing_from_latest_sync";
 }

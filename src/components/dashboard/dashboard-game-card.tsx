@@ -23,8 +23,8 @@ export function DashboardGameCard({
   variant?: "default" | "compact" | "active";
 }) {
   const steamStoreUrl = getSteamStoreUrl(game.steamAppId);
-  const steamInstallUrl = getSteamInstallUrl(game.steamAppId);
-  const steamLaunchUrl = getSteamLaunchUrl(game.steamAppId);
+  const steamInstallUrl = game.syncState === "missing_from_latest_sync" ? null : getSteamInstallUrl(game.steamAppId);
+  const steamLaunchUrl = game.syncState === "missing_from_latest_sync" ? null : getSteamLaunchUrl(game.steamAppId);
 
   if (variant === "active") {
     return (
@@ -234,6 +234,7 @@ function DashboardBadgeStrip({
   game: Pick<
     GameSummary,
     | "status"
+    | "syncState"
     | "backlogSlot"
     | "completionType"
     | "steamDeckCompatibilityCategory"
@@ -249,8 +250,9 @@ function DashboardBadgeStrip({
   if (layout === "active") {
     return (
       <div data-dashboard-badge-strip="active" className="grid min-h-[2.625rem] content-start gap-1.5 overflow-hidden">
-        <div data-dashboard-badge-row="state" className="flex min-w-0 flex-nowrap gap-1.5 overflow-hidden">
-          <StatusBadge status={game.status} />
+        <div data-dashboard-badge-row="state" className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">My status</span> <StatusBadge status={game.status} />
+          {game.syncState === "missing_from_latest_sync" && <Badge variant="outline">Missing from Steam sync</Badge>}
           <CompletionTypeBadge completionType={game.completionType} />
         </div>
         <div data-dashboard-badge-row="slot" className="flex min-w-0 gap-1.5 overflow-hidden">
@@ -265,7 +267,8 @@ function DashboardBadgeStrip({
       data-dashboard-badge-strip="default"
       className="flex min-h-[2.875rem] flex-wrap content-start gap-1.5 overflow-hidden"
     >
-      <StatusBadge status={game.status} />
+      <span className="text-xs text-muted-foreground">My status</span> <StatusBadge status={game.status} />
+      {game.syncState === "missing_from_latest_sync" && <Badge variant="outline">Missing from Steam sync</Badge>}
       <DeckPlayabilityBadge game={game} />
       <SlotBadge slot={game.backlogSlot} />
       <CompletionTypeBadge completionType={game.completionType} />

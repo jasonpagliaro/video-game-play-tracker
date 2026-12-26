@@ -151,9 +151,12 @@ export function insertGamesWithCategoryBalance(
       .map((candidate) => ({
         candidate,
         score: scoreCandidate(candidate, result, placedDistribution, target, index, totalLength, windowSize),
-      }))
-      .sort(compareScoredCandidates);
-    const next = scored[0];
+      }));
+    // A pairwise "within six points" tie can form cycles. Pick one
+    // window relative to the best score before using the year tiebreaker.
+    const best = scored.reduce((max, pick) => Math.max(max, pick.score), -Infinity);
+    const next = scored.filter(pick => best - pick.score <= QUEUE_RULES.releaseYearTieThreshold)
+      .sort(compareScoredCandidates)[0];
     if (!next) continue;
     const rank = (index + offset + 1) * rankStep;
     result.push({ ...next.candidate, queueRank: rank });
@@ -251,16 +254,20 @@ export function rankQueueSequentially(
 export function forceNextInQueue(
   queue: QueueCandidate[],
   target: QueueCandidate,
-  options: { rankStep?: number } = {},
+  reserved: ReadonlySet<string> = new Set(),
 ) {
-  const rankStep = options.rankStep ?? QUEUE_RULES.rankStep;
-  const targetQueued = { ...target, queueRank: rankStep };
-  const rest = normalizeQueued(queue).filter((game) => game.id !== target.id);
-
-  return [targetQueued, ...rest].map((game, index) => ({
-    ...game,
-    queueRank: index === 0 ? FORCED_NEXT_RANK : (index + 1) * rankStep,
-  }));
+  if (target.queueLocked) throw new Error("Unlock this game before moving it.");
+  const rest = normalizeQueued(queue).filter(game => game.id !== target.id);
+  // A pin normally needs just one write. Only displace a previous pin and
+  // contiguous collisions, stopping at the first gap in the saved ranks.
+  let next = FORCED_NEXT_RANK + 1;
+  for (let i = 0; i < rest.length && rest[i].queueRank! < next; i++) {
+    if (rest[i].queueLocked || reserved.has(rest[i].id)) {
+      throw new Error("A protected game occupies the next position.");
+    }
+    rest[i] = { ...rest[i], queueRank: next++ };
+  }
+  return [{ ...target, queueRank: FORCED_NEXT_RANK }, ...rest];
 }
 
 /** Insert at the chosen slot, or the first available slot by default. */
@@ -357,17 +364,24 @@ export function reorderQueueByCommand<T extends RankedGame>(queue: T[], input: Q
 export function sortQueueByPreset(
   queue: QueueCandidate[],
   preset: QueueSortPreset,
-  options: { rankStep?: number; windowSize?: number } = {},
+  options: { windowSize?: number; selected?: ReadonlySet<string>; reserved?: ReadonlySet<string> } = {},
 ) {
-  if (preset === "app_recommendation") return rebalanceQueue(queue, { windowSize: options.windowSize }).queue;
-
   const ordered = normalizeQueued(queue);
-  const orderIndex = new Map(ordered.map((game, index) => [game.id, index]));
-  const movable = ordered
-    .filter((game) => !game.queueLocked)
-    .sort((a, b) => compareForSortPreset(a, b, preset, orderIndex));
+  const movable = ordered.filter(game => !game.queueLocked && game.queueRank !== FORCED_NEXT_RANK &&
+    !options.reserved?.has(game.id) && (!options.selected || options.selected.has(game.id)));
+  if (options.selected && (movable.length !== options.selected.size || movable.length < 2)) {
+    throw new Error("Select at least two queued games. Exclude locked, pinned, deferred or missing games.");
+  }
+  if (movable.length < 2) return ordered;
+  const orderIndex = new Map(movable.map((game, index) => [game.id, index]));
+  const sorted = preset === "app_recommendation"
+    ? rebalanceQueue(movable, { windowSize: options.windowSize }).queue
+    : [...movable].sort((a, b) => compareForSortPreset(a, b, preset, orderIndex));
 
-  return rankQueueSequentially(movable.concat(ordered.filter((game) => game.queueLocked)), options);
+  // Keep exact slots, including holes in the stored ranks. Never reinsert
+  // unselected games or turn a sparse queue into a dense one.
+  let next = 0;
+  return ordered.map(slot => orderIndex.has(slot.id) ? { ...sorted[next++], queueRank: slot.queueRank } : slot);
 }
 
 function rankToIndex(rank: number, rankStep: number) {
@@ -476,8 +490,6 @@ function compareScoredCandidates(
   a: { candidate: QueueCandidate; score: number },
   b: { candidate: QueueCandidate; score: number },
 ) {
-  const scoreDifference = b.score - a.score;
-  if (Math.abs(scoreDifference) > QUEUE_RULES.releaseYearTieThreshold) return scoreDifference;
   const releaseOrder = compareReleaseYear(a.candidate, b.candidate);
   if (releaseOrder !== 0) return releaseOrder;
   return compareCandidatesForStableFallback(a.candidate, b.candidate);
@@ -490,7 +502,7 @@ function compareCandidatesForStableFallback(a: QueueCandidate, b: QueueCandidate
   if (releaseOrder !== 0) return releaseOrder;
   const dateAdded = compareDateAdded(a, b);
   if (dateAdded !== 0) return dateAdded;
-  return a.title.localeCompare(b.title);
+  return a.title.localeCompare(b.title, "en") || a.id.localeCompare(b.id, "en");
 }
 
 function compareReleaseYear(a: QueueCandidate, b: QueueCandidate) {
@@ -549,7 +561,7 @@ function compareForSortPreset(
     const played = lastPlayedTime(a.lastPlayed) - lastPlayedTime(b.lastPlayed);
     return played || stable();
   }
-  return a.title.localeCompare(b.title) || stable();
+  return a.title.localeCompare(b.title, "en") || stable();
 }
 
 function interestRank(value: QueueCandidate["personalInterest"]) {

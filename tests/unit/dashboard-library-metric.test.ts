@@ -54,7 +54,7 @@ function game(overrides: Partial<GameSummary> = {}): GameSummary {
 }
 
 describe("dashboard library queue metric", () => {
-  it("shows queued games over total library with progress toward an empty queue", () => {
+  it("shows queued games over total library without inferring progress", () => {
     const settings = defaultSettings();
     const summary = getDashboardSummary(
       [
@@ -72,11 +72,11 @@ describe("dashboard library queue metric", () => {
     for (const html of [overviewHtml, statusHtml]) {
       expect(html).toContain("1 / 4");
       expect(html).toContain("in queue / library");
-      expect(html).toContain("75% clear");
-      expect(html).toContain("100% at empty queue");
+      expect(html).toContain("25% queued");
+      expect(html).not.toContain("clear");
       expect(html).toContain('role="meter"');
-      expect(html).toContain('aria-label="Progress toward empty queue"');
-      expect(html).toContain('aria-valuenow="75"');
+      expect(html).toContain('aria-label="Share of library queued"');
+      expect(html).toContain('aria-valuenow="25"');
     }
   });
 });

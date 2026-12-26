@@ -19,7 +19,7 @@ export function useQueueSelection(list: List, visible: PlayGame[], controls: Con
   // Changing lists or entering search ends selection. Paginating keeps existing picks.
   if (chosen && chosen.list !== list) setChosen(null);
   const active = !!chosen && chosen.list === list;
-  const eligible = visible.filter((game) => game.playable && !game.queueLocked);
+  const eligible = visible.filter((game) => game.playable && !game.queueLocked && !game.missingFromSteam);
   const selected = active ? eligible.filter((game) => chosen.ids.includes(game.id)) : [];
   const available = new Set(eligible.map((game) => game.id));
   const ids = new Set(selected.map((game) => game.id));
@@ -96,7 +96,7 @@ export function QueueCheck({ game, selection }: { game: PlayGame; selection: Sel
       <GameIdentityBanner title={game.title} steamAppId={game.steamAppId} className="w-16 rounded-md" />
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium">{game.title}</span>
-        <span className="text-xs text-muted-foreground">{game.state}{game.queueLocked && " · Locked"}</span>
+        <span className="text-xs text-muted-foreground">{game.state}{game.missingFromSteam && " · Missing from latest Steam sync"}{game.queueLocked && " · Locked"}</span>
       </span>
     </label>
   );

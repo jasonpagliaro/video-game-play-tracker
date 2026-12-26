@@ -3,6 +3,7 @@
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { formatFinishHours } from "@/lib/backlog/playtime-metrics";
 import { ArrowLeftRight, ArrowRight, Bookmark, Download, LoaderCircle, Play, Plus, Table2, Users, ChevronDown, Moon } from "lucide-react";
 import { toast } from "sonner";
 
@@ -113,7 +114,7 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false, s
       startTransition(async () => {
         try {
           if (command === "installed" || command === "detect") {
-            const result = await autoSaveGameFieldAction({ gameId: game.id, field: "installed", value: command === "detect" ? null : !game.installed });
+            const result = await autoSaveGameFieldAction({ gameId: game.id, field: "installed", value: command === "detect" ? null : !game.installed, nextStatus: options.nextStatus });
             if (!result.ok) toast.error(result.message);
             else if (command === "detect") toast.success("Using PC detection");
             else toast.success(game.installed ? "Marked uninstalled" : "Marked installed");
@@ -229,6 +230,9 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false, s
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg border bg-card px-4 py-3 text-sm">
             <Users className="size-4 shrink-0 text-primary" />
             <span className="shrink-0 font-semibold">Co-op ({lists.coop.length})</span>
+            {lists.coop.some(g => g.checkInDue || g.firstCheckIn) && (
+              <span className="shrink-0 text-primary">{lists.coop.some(g => g.checkInDue) ? "Check-in due" : "First check-in"}</span>
+            )}
             <span className="truncate text-muted-foreground group-open:hidden">{lists.coop.map((g) => g.title).join(", ")}</span>
             <ChevronDown className="ml-auto size-4 shrink-0 group-open:rotate-180" />
           </summary>
@@ -304,14 +308,15 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false, s
                             <span className="line-clamp-2 text-sm font-semibold hover:underline sm:line-clamp-1 sm:text-[15px]">{game.title}</span>
                             <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                               {[
+                                game.missingFromSteam ? "Missing from latest Steam sync" : null,
                                 !searching && tab === "recent" ? game.addedLabel : null,
                                 !searching && tab === "inbox" ? game.activityPending ? "Played on Steam" : "New game" : null,
                                 !searching && tab === "review" ? game.skipCount + " skips" : null,
                                 game.queuePosition == null ? game.state : null,
                                 game.installed && !filters.installed ? "Installed" : null,
-                                filters.hours && game.finishHours ? `~${game.finishHours}h total` : null,
+                                filters.hours && game.finishHours ? `~${formatFinishHours(game.finishHours)} total` : null,
                                 filters.deck === "playable" ? (game.deck === "verified" ? "Verified" : "Playable") : null,
-                                game.category, game.playtimeMinutes ? game.played : null,
+                                game.category, game.playtimeMinutes ? (game.steamAppId ? "Steam · " : "") + game.played : null,
                                 game.resumeNote || game.note,
                               ].filter(Boolean).join(" · ") || game.played}
                             </span>
@@ -359,7 +364,7 @@ function CoopPicker({ controls, count }: { controls: Controls; count: number }) 
 }
 
 function PlayingCard({ game, controls, queue }: { game: PlayGame; controls: Controls; queue?: PlayGame[] }) {
-  const steam = game.installed ? getSteamLaunchUrl(game.steamAppId) : getSteamInstallUrl(game.steamAppId);
+  const steam = game.missingFromSteam ? null : game.installed ? getSteamLaunchUrl(game.steamAppId) : getSteamInstallUrl(game.steamAppId);
   const href = `/games/${game.id}`;
   return (
     <article data-swap-game={queue && !game.coopRotation ? game.id : undefined}
@@ -371,10 +376,19 @@ function PlayingCard({ game, controls, queue }: { game: PlayGame; controls: Cont
         <div className="min-w-0 sm:px-4 sm:pt-3">
           <h2 className="line-clamp-2 text-sm font-semibold tracking-tight group-hover:text-primary sm:text-base">{game.title}</h2>
           <p className="mt-1 truncate text-xs text-muted-foreground sm:text-[13px]">
-            {game.played}{game.lastSession && " · " + game.lastSession}
+            {game.steamAppId && "Steam · "}{game.played}{game.lastSession && " · " + game.lastSession}
           </p>
         </div>
       </Link>
+      {game.status === "not_started" && <span className="mx-3 text-xs text-muted-foreground sm:mx-4">My status · Not Started</span>}
+      {game.missingFromSteam && <span className="mx-3 text-xs text-amber-600 sm:mx-4">Missing from latest Steam sync</span>}
+      {(game.checkInDue || game.firstCheckIn) && (
+        <button type="button" disabled={controls.busy}
+          className="mx-3 min-h-8 self-start text-sm font-medium text-primary hover:underline sm:mx-4"
+          onClick={() => controls.show({ kind: "check-in", game })}>
+          {game.checkInDue ? "Check-in due" : "First check-in"}
+        </button>
+      )}
       {(game.resumeNote || game.note) && (
         <button className="mx-3 mb-2 flex items-center gap-1.5 text-left text-xs text-muted-foreground hover:text-foreground sm:mx-4 sm:mt-2 sm:mb-0"
           onClick={() => controls.show({ kind: game.resumeNote ? "resume" : "note", game })}>

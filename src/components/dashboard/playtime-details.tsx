@@ -5,11 +5,11 @@ export function DashboardPlaytimeSummary({
   game,
   className,
 }: {
-  game: PlaytimeMetricSource;
+  game: PlaytimeMetricSource & { steamAppId?: number | null };
   className?: string;
 }) {
   const metrics = getPlaytimeMetrics(game);
-  const chips = getSummaryChips(metrics);
+  const chips = getSummaryChips(metrics, !!game.steamAppId);
 
   return (
     <div
@@ -32,8 +32,8 @@ export function DashboardPlaytimeSummary({
   );
 }
 
-function getSummaryChips(metrics: ReturnType<typeof getPlaytimeMetrics>) {
-  const chips = [{ label: "Played", value: metrics.played }];
+function getSummaryChips(metrics: ReturnType<typeof getPlaytimeMetrics>, steam: boolean) {
+  const chips = [{ label: steam ? "Steam time" : "Played", value: metrics.played }];
   const estimateMet = metrics.remaining === "At / over estimate";
 
   if (metrics.progress !== "-") {
@@ -41,7 +41,7 @@ function getSummaryChips(metrics: ReturnType<typeof getPlaytimeMetrics>) {
   }
 
   if (metrics.remaining === "Ongoing") {
-    chips.push({ label: "Status", value: "Ongoing" });
+    chips.push({ label: "Finish", value: "Open-ended" });
   } else if (estimateMet) {
     chips.push({ label: "Remaining", value: "Estimate met" });
   } else if (metrics.remaining !== "-") {

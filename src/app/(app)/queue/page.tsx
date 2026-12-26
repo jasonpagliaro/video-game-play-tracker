@@ -23,7 +23,7 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
     <div className="grid gap-4 p-4 lg:p-6">
       <Link href="/queue" className="text-sm text-primary hover:underline">Back to queue</Link>
       <PageHeader title="Sort and bulk edit" description="This list includes deferred games. Sorting replaces the current order of unlocked games." />
-      <WarningPanel warnings={summarizeWarnings(games, settings).filter((warning) => warning.code.includes("queue"))} />
+      <WarningPanel scope="queue" warnings={summarizeWarnings(games, settings).filter((warning) => warning.code.includes("queue"))} />
       <QueueBalancePanel games={games} />
       <GameTable games={queued} settings={settings} view="queue" showQueueControls rotationGames={games.filter((g) => g.currentRotation)} />
     </div>

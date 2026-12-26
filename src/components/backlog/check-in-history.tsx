@@ -46,7 +46,7 @@ export function CheckInHistory({ game, history }: { game: CheckInGame; history: 
         {active && (
           <CardAction>
             <Button type="button" variant="outline" onClick={() => setDraft(game)}>
-              <ClipboardCheck />Check in
+              <ClipboardCheck />{game.checkInDue ? "Check-in due" : game.firstCheckIn ? "First check-in" : "Check in"}
             </Button>
           </CardAction>
         )}

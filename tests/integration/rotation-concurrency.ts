@@ -24,7 +24,7 @@ async function main() {
     }
 
     // Hold both candidate rows so the two independent app requests overlap.
-    let requests!: Promise<PromiseSettledResult<void>[]>;
+    let requests!: Promise<PromiseSettledResult<string | null>[]>;
     await db.begin(async (barrier) => {
       await barrier`select id from games where id in (${ids[4]}, ${ids[5]}) for update`;
       requests = Promise.allSettled(ids.slice(4).map(id => setCurrentRotation(user, id, true)));

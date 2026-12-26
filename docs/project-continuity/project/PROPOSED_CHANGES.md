@@ -8,7 +8,7 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 26, 2026. Phase 4 adds actions inside the picker, Bedtime discovery and queue navigation. Home has no new panels.
+Updated December 26, 2026. Phases 5A and 5B cover queue safety and clearer evidence. Further workflow and recommendation changes require a separate decision.
 
 | Phase | State | Scope |
 | --- | --- | --- |
@@ -25,12 +25,74 @@ Updated December 26, 2026. Phase 4 adds actions inside the picker, Bedtime disco
 | 4A | Implemented | [Act on a pick](#act-on-a-pick) without losing the other suggestions |
 | 4B | Implemented | [Try a few games at bedtime](#try-a-few-games-at-bedtime) starting from an empty list |
 | 4C | Implemented | [Return to the same queue position](#return-to-the-same-queue-position) after viewing details |
+| 5A | Implemented | [Preview and undo queue changes](#preview-and-undo-queue-changes) |
+| 5B | Implemented | [Review differences without changing games](#review-differences-without-changing-games) |
+| 5C | Proposed | Simplify duplicated workflows and picker context |
+| 5D | Proposed | Review recommendation quality after the usability changes |
 
 ## Proposed
 
-No open proposals.
+### Simplify duplicated workflows and picker context
+
+- title: Simplify duplicated workflows and picker context
+- date: 2026-12-26
+- proposer: AI
+- problem: Choosing a game can require switching between the board, advanced table and picker.
+- evidence: Home and Queue share PlayBoard, while advanced actions use a separate table. The picker has its own device and time controls.
+- proposed change: Walk through choosing and editing the same title across these views. Remove repeated choices and keep relevant filters visible.
+- affected files: src/components/dashboard/play-board.tsx, src/components/dashboard/game-picker.tsx, src/components/backlog/game-table.tsx
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Verify clear entry points and preserved filters, return position and cancellation on desktop and mobile.
+- decision: Proposed for 5C. Await owner selection.
+
+### Review recommendation quality
+
+- title: Review recommendation quality
+- date: 2026-12-26
+- proposer: AI
+- problem: Multiple sources of evidence can disagree when ranking recommendations.
+- evidence: Main-story estimates, personal choices, device support and recorded playtime have independent coverage.
+- proposed change: Review a fixed set of picks and their explanations with the player before revising ranking.
+- affected files: src/lib/backlog/play-suggestions.ts, tests/unit/play-suggestions.test.ts
+- risk level: medium
+- rank: P3
+- input level: user required
+- acceptance criteria: Explain the shortlist, respect explicit exclusions and leave ranks and personal choices unchanged.
+- decision: Proposed for 5D. Await owner selection.
 
 ## Implemented
+
+### Preview and undo queue changes
+
+- title: Preview and undo queue changes
+- date: 2026-12-26
+- proposer: AI
+- problem: Selected rebalance could change the full queue. Hidden selections and stale CSV previews made the affected scope unclear.
+- evidence: The table passed a bulk selection into a full queue operation and retained its previous preview after a new file selection.
+- proposed change: Require an exact preview before sorting, reject hidden edits, clear replaced previews and reuse conditional Undo.
+- affected files: src/components/backlog/game-table.tsx, src/lib/backlog/queue.ts, src/lib/db/repository.ts, src/lib/db/board-undo.ts, src/components/import/csv-import-panel.tsx
+- risk level: high
+- rank: P1
+- input level: user required
+- acceptance criteria: Test a two-game rebalance in 611 positions, stale previews, protected slots, replaced files and exact restoration.
+- decision: Implemented at the owner's request in 5A. See [decision 0008](DECISIONS/0008-queue-and-review.md).
+
+### Review differences without changing games
+
+- title: Review differences without changing games
+- date: 2026-12-26
+- proposer: AI
+- problem: Status, elapsed time and achievement evidence can be mistaken for one another. Active games can lack a first check-in baseline.
+- evidence: The audit found active games without a start date, Steam playtime on Not Started records and a missing Steam game still offered for play.
+- proposed change: Label each source, surface check-ins, flag missing evidence, clarify statistics and offer an optional review.
+- affected files: src/lib/backlog/record-review.ts, src/lib/backlog/check-ins.ts, src/lib/backlog/play-library.ts, src/lib/backlog/dashboard.ts
+- risk level: medium
+- rank: P1
+- input level: user required
+- acceptance criteria: Leave differences intact, distinguish a missing baseline from a due check-in, verify warning scope and align estimates.
+- decision: Implemented at the owner's request in 5B. See [decision 0008](DECISIONS/0008-queue-and-review.md).
 
 ### Act on a pick
 

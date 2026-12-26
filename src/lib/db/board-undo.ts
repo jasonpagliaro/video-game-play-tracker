@@ -8,6 +8,8 @@ type Tx = Parameters<Parameters<ReturnType<typeof import("./client").getDb>["tra
 // Never take column names from the client or the stored JSON. In particular,
 // notes, playtime, Steam metadata and updated_at are outside a board edit.
 const fields = [
+  "backlog_slot", "completion_type", "manual_backlog_slot", "manual_completion_type",
+  "personal_interest", "priority_score", "sync_state", "install_override",
   "queue_rank", "queue_locked", "current_rotation", "coop_rotation",
   "bedtime_rank", "bedtime_tried", "defer_until_game_id",
   "rotation_skip_count", "rotation_skip_until", "rotation_last_skipped_at",
@@ -107,11 +109,11 @@ export async function undoBoardChange(user: AppUser, token: string): Promise<voi
     // from today's rows and only the fields this operation actually changed.
     const [check] = await tx.execute<{ valid: boolean; columns: string[] }>(sql`
       with edits as materialized ${delta}, locked as materialized (
-        select d.*, ${state} as live, g.sync_state
+        select d.*, ${state} as live
         from edits d join public.games g on g.id = d.id and g.user_id = ${user.id}
         for update of g
       ), proposed as (
-        select l.*, r.queue_rank, r.bedtime_rank, r.defer_until_game_id, r.current_rotation, r.coop_rotation, r.status
+        select l.*, r.queue_rank, r.bedtime_rank, r.defer_until_game_id, r.current_rotation, r.coop_rotation, r.status, r.sync_state
         from locked l cross join lateral jsonb_populate_record(null::public.games, l.live || l.old_values) r
       )
       select (

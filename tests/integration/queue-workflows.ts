@@ -119,7 +119,9 @@ async function main() {
     await db`update games set status = 'installed', installed = true, playtime_minutes = 35
       where user_id = ${owner} and id = ${id(10)}`;
     const initialRank = (await getGame(user, id(10)))?.queueRank;
-    await setInstalled(user, id(10), false);
+    await assert.rejects(setInstalled(user, id(10), false), /Choose a status/);
+    assert.equal((await getGame(user, id(10)))?.status, "installed");
+    await setInstalled(user, id(10), false, "in_progress");
     const uninstalled = await getGame(user, id(10));
     assert.equal(uninstalled?.status, "in_progress");
     assert.equal(uninstalled?.installed, false);

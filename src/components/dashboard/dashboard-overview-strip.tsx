@@ -42,21 +42,21 @@ export function DashboardOverviewStrip({
       icon: HardDrive,
     },
     {
-      label: "Finished",
-      value: `${summary.counts.completed}/${summary.counts.doneForNow}`,
-      detail: "done",
+      label: "Completed",
+      value: summary.counts.completed.toString(),
+      detail: `${summary.counts.doneForNow} done for now`,
       icon: CheckCircle2,
     },
     {
-      label: "DNF / Parked",
-      value: `${summary.counts.dnf}/${summary.counts.parked}`,
-      detail: `${summary.counts.doneForNowCandidates} candidates`,
+      label: "Parked",
+      value: summary.counts.parked.toString(),
+      detail: `${summary.counts.dnf} DNF · ${summary.counts.wontComplete} won't complete`,
       icon: CircleSlash,
     },
     {
       label: "Library",
       value: libraryQueueMetric.value,
-      detail: `${libraryQueueMetric.ratioLabel}; ${formatMinutes(summary.counts.totalPlaytimeMinutes)} tracked`,
+      detail: `${libraryQueueMetric.ratioLabel} · ${formatMinutes(summary.counts.totalPlaytimeMinutes)} tracked`,
       icon: Archive,
       progress: true,
     },
@@ -75,7 +75,7 @@ export function DashboardOverviewStrip({
                 <span className="truncate text-xs text-muted-foreground">{item.label}</span>
                 <span className="font-mono text-base font-semibold leading-none">{item.value}</span>
               </div>
-              <div className="truncate text-xs text-muted-foreground">{item.detail}</div>
+              <div className="text-xs text-muted-foreground">{item.detail}</div>
               {item.progress ? <LibraryQueueProgress summary={summary} className="mt-1.5" /> : null}
             </div>
           </div>
@@ -89,7 +89,7 @@ export function DashboardOverviewStrip({
             <div className="truncate text-xs font-medium">
               {primaryWarning ? primaryWarning.title : "No execution warnings"}
             </div>
-            <div className="truncate text-xs text-muted-foreground">
+            <div className="text-xs text-muted-foreground">
               {primaryWarning
                 ? primaryWarning.detail
                 : "Rotation, install count, active variety, and queue variety are within current rules."}

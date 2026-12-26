@@ -39,7 +39,7 @@ export function DashboardQueueStatus({ summary }: { summary: DashboardSummary })
         <CardTitle className="text-base">Total queue status</CardTitle>
         <CardAction>
           <Button asChild variant="outline" size="sm">
-            <Link href="/queue">Open queue</Link>
+            <Link href={summary.queue.warningCount ? "/queue?view=table" : "/queue"}>{summary.queue.warningCount ? "View queue warnings" : "Open queue"}</Link>
           </Button>
         </CardAction>
       </CardHeader>

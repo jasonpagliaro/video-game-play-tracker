@@ -26,19 +26,19 @@ export function DashboardActiveHealth({
     {
       label: "Recently played",
       value: summary.active.recentlyPlayedCount.toString(),
-      detail: `${summary.active.staleCount} stale`,
+      detail: `Last ${settings.checkinIntervalDays} days · ${summary.active.staleCount} outside window`,
       icon: Clock3,
     },
     {
       label: "Active playtime",
       value: formatMinutes(summary.active.totalPlaytimeMinutes),
-      detail: "tracked in rotation",
+      detail: "lifetime across active games",
       icon: Gauge,
     },
     {
       label: "Achievements",
       value: `${summary.active.achievementTrackedCount}/${summary.counts.active}`,
-      detail: `${formatPercent(summary.active.achievementAveragePercent)} avg; ${formatPercent(
+      detail: !summary.active.achievementTrackedCount ? "No achievement data" : `${formatPercent(summary.active.achievementAveragePercent)} avg · ${formatPercent(
         summary.active.achievementCoveragePercent,
       )} covered`,
       icon: Trophy,
@@ -63,7 +63,7 @@ export function DashboardActiveHealth({
               <item.icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
             </div>
             <div className="mt-1 font-mono text-lg font-semibold">{item.value}</div>
-            <div className="truncate text-xs text-muted-foreground">{item.detail}</div>
+            <div className="text-xs text-muted-foreground">{item.detail}</div>
           </div>
         ))}
         <div className="flex min-w-0 items-start gap-2 rounded-md bg-muted/45 px-3 py-2">

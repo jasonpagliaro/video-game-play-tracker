@@ -41,7 +41,7 @@ import {
   getGameVisibilitySnapshot,
   markGameWontCompleteFromSuggestion,
   parkGameForLater,
-  rebalanceUserQueue,
+  previewQueueSort,
   returnParkedGameToQueue,
   saveResumeNote,
   setCurrentRotation,
@@ -112,10 +112,11 @@ export async function autoSaveGameFieldAction(
   try {
     if (!input?.gameId) return { ok: false, message: "Game is missing." };
     let revalidateFullApp = true;
+    let undo: string | null = null;
 
     if (input.field === "status") {
       if (!isGameStatus(String(input.value))) return { ok: false, message: "Invalid status." };
-      await updateGameStatus({
+      undo = await updateGameStatus({
         user,
         gameId: input.gameId,
         newStatus: input.value,
@@ -140,14 +141,15 @@ export async function autoSaveGameFieldAction(
       await updateGameFields(user, input.gameId, { dnfReason: input.value.trim() || null });
     } else if (input.field === "installed") {
       if (input.value !== null && typeof input.value !== "boolean") return { ok: false, message: "Invalid installed value." };
-      await setInstalled(user, input.gameId, input.value);
+      undo = await setInstalled(user, input.gameId, input.value, input.nextStatus);
     } else if (input.field === "currentRotation") {
       if (typeof input.value !== "boolean") return { ok: false, message: "Invalid rotation value." };
-      await setCurrentRotation(user, input.gameId, input.value, input.replacementGameId?.trim() || undefined);
+      undo = await setCurrentRotation(user, input.gameId, input.value, input.replacementGameId?.trim() || undefined);
     } else {
       return { ok: false, message: "Unsupported field." };
     }
 
+    if (undo) await setActionFeedback("success", "Game updated.", undo);
     if (revalidateFullApp) {
       revalidateApp(input.gameId);
     } else {
@@ -161,35 +163,40 @@ export async function autoSaveGameFieldAction(
 
 export async function updateGameStatusAction(formData: FormData) {
   const user = await requireUser();
-  await updateGameStatus({
+  const token = await updateGameStatus({
     user,
     gameId: String(formData.get("gameId")),
     newStatus: String(formData.get("status")) as GameStatus,
     dnfReason: String(formData.get("dnfReason") ?? "") || null,
     replacementGameId: String(formData.get("replacementGameId") ?? "") || null,
   });
+  await setActionFeedback("success", "Game updated.", token);
   revalidateApp();
 }
 
 export async function toggleInstalledAction(formData: FormData) {
   const user = await requireUser();
-  await setInstalled(
-    user,
-    String(formData.get("gameId")),
-    String(formData.get("installed")) === "true",
-    (String(formData.get("nextStatus") ?? "") || undefined) as GameStatus | undefined,
-  );
-  revalidateApp();
+  try {
+    const token = await setInstalled(
+      user, String(formData.get("gameId")), String(formData.get("installed")) === "true",
+      (String(formData.get("nextStatus") ?? "") || undefined) as GameStatus | undefined,
+    );
+    await setActionFeedback("success", "Game updated.", token);
+    revalidateApp(String(formData.get("gameId")));
+  } catch (error) {
+    await setActionFeedback("error", errorMessage(error));
+  }
 }
 
 export async function toggleCurrentRotationAction(formData: FormData) {
   const user = await requireUser();
-  await setCurrentRotation(
+  const token = await setCurrentRotation(
     user,
     String(formData.get("gameId")),
     String(formData.get("currentRotation")) === "true",
     String(formData.get("replacementGameId") || "") || undefined,
   );
+  await setActionFeedback("success", "Game updated.", token);
   revalidateApp();
 }
 
@@ -259,7 +266,7 @@ async function runQueueCommandAction(user: Awaited<ReturnType<typeof requireUser
     ...expectedGameState(formData),
   });
   revalidateApp(gameId);
-  return command === "force_next_in_queue" ? null : token;
+  return token;
 }
 
 const rotationFeedback: Record<RotationCommand, string> = {
@@ -411,59 +418,75 @@ export async function saveResumeNoteAction(input: { gameId: string; note: string
   }
 }
 
-export async function sortQueueAction(formData: FormData) {
-  const user = await requireUser();
-  await runSortQueueAction(user, formData);
+function sortRequest(data: FormData) {
+  const preset = String(data.get("preset"));
+  if (!isQueueSortPreset(preset)) throw new Error("Choose a sort order.");
+  const scope = data.get("scope");
+  const ids = data.getAll("selectedIds").map(String);
+  if (scope === "all" && !ids.length) return { preset, selected: undefined };
+  if (scope !== "selected" || ids.length < 2 || new Set(ids).size !== ids.length || preset !== "app_recommendation") {
+    throw new Error("Review the selection again.");
+  }
+  return { preset, selected: ids };
 }
 
-async function runSortQueueAction(user: Awaited<ReturnType<typeof requireUser>>, formData: FormData) {
-  const preset = String(formData.get("preset"));
-  if (!isQueueSortPreset(preset)) throw new Error("Invalid queue sort.");
-  await sortUserQueue(user, preset);
-  revalidateApp();
-}
-
-export async function sortQueueFeedbackAction(formData: FormData) {
+export async function previewQueueSortAction(data: FormData) {
   const user = await requireUser();
   try {
-    await runSortQueueAction(user, formData);
-    await setActionFeedback("success", "Queue sorted.");
+    const { preset, selected } = sortRequest(data);
+    return { preview: await previewQueueSort(user, preset, selected) };
+  } catch (error) {
+    return { error: errorMessage(error) };
+  }
+}
+
+export async function sortQueueFeedbackAction(data: FormData) {
+  const user = await requireUser();
+  try {
+    const { preset, selected } = sortRequest(data);
+    const fingerprint = String(data.get("preview") ?? "");
+    if (!fingerprint) throw new Error("Preview the changes first.");
+    const undo = await sortUserQueue(user, preset, fingerprint, selected);
+    revalidateApp();
+    await setActionFeedback("success", selected ? "Selected games reordered." : "Queue sorted.", undo);
+    return true;
+  } catch (error) {
+    await setActionFeedback("error", errorMessage(error));
+    return false;
+  }
+}
+
+async function rotationEdit(message: string, work: () => Promise<string | null>, gameId?: string) {
+  try {
+    const token = await work();
+    revalidateApp(gameId);
+    await setActionFeedback("success", token ? message : "No games changed.", token);
   } catch (error) {
     await setActionFeedback("error", errorMessage(error));
   }
 }
 
-export async function rebalanceQueueAction() {
-  const user = await requireUser();
-  await rebalanceUserQueue(user);
-  revalidateApp();
-}
-
 export async function fillRotationFromQueueAction() {
   const user = await requireUser();
-  await fillRotationFromQueue(user);
-  revalidateApp();
+  await rotationEdit("Open slots filled.", () => fillRotationFromQueue(user));
 }
 
 export async function addRotationSuggestionToRotationAction(formData: FormData) {
   const user = await requireUser();
   const gameId = String(formData.get("gameId"));
-  await addQueuedGameToRotation(user, gameId);
-  revalidateApp(gameId);
+  await rotationEdit("Added to rotation.", () => addQueuedGameToRotation(user, gameId), gameId);
 }
 
 export async function skipRotationSuggestionAction(formData: FormData) {
   const user = await requireUser();
   const gameId = String(formData.get("gameId"));
-  await skipRotationSuggestion(user, gameId);
-  revalidateApp(gameId);
+  await rotationEdit("Suggestion skipped.", () => skipRotationSuggestion(user, gameId), gameId);
 }
 
 export async function parkGameForLaterAction(formData: FormData) {
   const user = await requireUser();
   const gameId = String(formData.get("gameId"));
-  await parkGameForLater(user, gameId);
-  revalidateApp(gameId);
+  await rotationEdit("Parked for later.", () => parkGameForLater(user, gameId), gameId);
 }
 
 export async function returnParkedGameToQueueAction(formData: FormData) {
@@ -473,15 +496,15 @@ export async function returnParkedGameToQueueAction(formData: FormData) {
 
 async function runReturnParkedGameToQueueAction(user: Awaited<ReturnType<typeof requireUser>>, formData: FormData) {
   const gameId = String(formData.get("gameId"));
-  await returnParkedGameToQueue(user, gameId);
+  const token = await returnParkedGameToQueue(user, gameId);
   revalidateApp(gameId);
+  await setActionFeedback("success", "Returned to queue.", token);
 }
 
 export async function returnParkedGameToQueueFeedbackAction(formData: FormData) {
   const user = await requireUser();
   try {
     await runReturnParkedGameToQueueAction(user, formData);
-    await setActionFeedback("success", "Returned to queue.");
   } catch (error) {
     await setActionFeedback("error", errorMessage(error));
   }
@@ -490,24 +513,34 @@ export async function returnParkedGameToQueueFeedbackAction(formData: FormData) 
 export async function markGameWontCompleteFromSuggestionAction(formData: FormData) {
   const user = await requireUser();
   const gameId = String(formData.get("gameId"));
-  await markGameWontCompleteFromSuggestion(user, gameId);
-  revalidateApp(gameId);
+  await rotationEdit("Moved to Dropped.", () => markGameWontCompleteFromSuggestion(user, gameId), gameId);
 }
 
 export async function bulkUpdateGamesAction(formData: FormData) {
   const user = await requireUser();
-  const selectedIds = formData
-    .getAll("selectedIds")
-    .map(String)
-    .filter(Boolean);
-  await bulkUpdateGames({
-    user,
-    gameIds: selectedIds,
-    action: String(formData.get("bulkAction") ?? ""),
-    status: (String(formData.get("statusValue") ?? "") || undefined) as GameStatus | undefined,
-    backlogSlot: (String(formData.get("slotValue") ?? "") || undefined) as BacklogSlot | undefined,
-    completionType: (String(formData.get("typeValue") ?? "") || undefined) as CompletionType | undefined,
-    personalInterest: (String(formData.get("interestValue") ?? "") || undefined) as PersonalInterest | undefined,
-  });
-  revalidateApp();
+  try {
+    const gameIds = formData.getAll("selectedIds").map(String);
+    const action = String(formData.get("bulkAction"));
+    if (!gameIds.length || !gameIds.every(Boolean) || ![
+      "set_status", "set_slot", "set_completion_type", "set_interest", "park", "wont_complete",
+      "add_to_queue", "remove_rotation", "mark_ignored", "recalculate_priority",
+    ].includes(action)) throw new Error("Select games and choose an edit.");
+    const status = String(formData.get("statusValue"));
+    const slot = String(formData.get("slotValue"));
+    const type = String(formData.get("typeValue"));
+    const interest = String(formData.get("interestValue"));
+    const token = await bulkUpdateGames({
+      user, gameIds, action,
+      status: isGameStatus(status) ? status : undefined,
+      backlogSlot: isBacklogSlot(slot) ? slot : undefined,
+      completionType: isCompletionType(type) ? type : undefined,
+      personalInterest: isPersonalInterest(interest) ? interest : undefined,
+    });
+    revalidateApp();
+    await setActionFeedback("success", token ? "Selection updated." : "No games changed.", token);
+    return true;
+  } catch (error) {
+    await setActionFeedback("error", errorMessage(error));
+    return false;
+  }
 }

@@ -87,6 +87,7 @@ export function getRotationFillCandidates<T extends RotationFillGame>(
 export function isRotationFillCandidate(game: RotationFillGame, now: Date = new Date()) {
   return (
     game.queueRank != null &&
+    game.syncState !== "missing_from_latest_sync" &&
     !game.parkedForLater &&
     isQueueEligible(game) &&
     !isRotationSkipActive(game, now)

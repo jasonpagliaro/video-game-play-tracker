@@ -1,3 +1,4 @@
+import { formatFinishHours } from "@/lib/backlog/playtime-metrics";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, ChevronRight, Dices, Gamepad2, Laptop, Monitor } from "lucide-react";
@@ -204,6 +205,6 @@ function pickDetails(game: PlayGame, device: PickDevice, forced: boolean) {
     : device === "mac" ? game.playedOnMac ? "Played on Mac" : "Mac listed"
     : game.installed ? "Installed on PC" : game.manualInstall || game.detectedInstalled === false ? "Needs install" : "Install unknown";
   const hours = game.finishHours;
-  const estimate = hours == null ? null : hours < 1 ? `~${Math.ceil(hours * 60)}m total` : `~${hours}h total`;
+  const estimate = hours == null ? null : `~${formatFinishHours(hours)} total`;
   return [place, game.personalInterest === "high" && "High interest", support, estimate].filter(Boolean).join(" · ");
 }

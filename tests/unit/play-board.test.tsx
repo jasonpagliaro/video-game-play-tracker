@@ -168,7 +168,7 @@ describe("filtering games", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByRole("link", { name: /^Together/ }).getAttribute("href")).toBe("/games/Together");
     expect(dialog.getByRole("link", { name: "Open in Steam Together" }).getAttribute("href")).toBe("steam://nav/games/details/100");
-    expect(dialog.getByText(/Queue #2.*Deck Verified.*~5h total/)).toBeTruthy();
+    expect(dialog.getByText(/Queue #2.*Deck Verified.*~5\.0h total/)).toBeTruthy();
     expect(dialog.getByText(/Only one game matches/)).toBeTruthy();
     click("Close");
     expect(window.location.search).toBe("?deck=verified&installed=1&hours=5");

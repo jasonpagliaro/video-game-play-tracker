@@ -89,7 +89,7 @@ export function BedtimeQueue({ library, controls, onBedtime, checking }: Bedtime
       {queue.length ? (
         <ol aria-label="Bedtime games" className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">
           {queue.map((game, index) => {
-            const launch = getSteamLaunchUrl(game.steamAppId);
+            const launch = game.missingFromSteam ? null : getSteamLaunchUrl(game.steamAppId);
             return (
               <li key={game.id} value={index + 1} data-bedtime-game={game.id}
                 className="relative flex flex-col gap-2 px-3 py-3 hover:bg-muted/35 has-[[data-dragging]]:opacity-50 md:flex-row md:items-center md:gap-4 md:px-4">
@@ -106,7 +106,7 @@ export function BedtimeQueue({ library, controls, onBedtime, checking }: Bedtime
                     <Link href={`/games/${game.id}`} prefetch={false} className="line-clamp-2 text-sm font-semibold wrap-anywhere hover:underline sm:text-[15px]">
                       {game.title}
                     </Link>
-                    <p className="mt-0.5 text-xs wrap-anywhere text-muted-foreground">{gameContext(game)}</p>
+                    <p className="mt-0.5 text-xs wrap-anywhere text-muted-foreground">{game.missingFromSteam ? "Missing from latest Steam sync" : gameContext(game)}</p>
                     {game.bedtimeImpression && (
                       <button disabled={busy} className="mt-1 line-clamp-2 text-left text-sm wrap-anywhere hover:text-primary"
                         onClick={() => setEditor({ kind: "impression", game })}>
@@ -177,7 +177,7 @@ function BedtimeMenu({ game, controls, onBedtime }: { game: PlayGame; controls: 
         <DropdownMenuItem onSelect={() => onBedtime({ gameId: game.id, command: "remove" })}>
           <ListMinus />Remove from Bedtime
         </DropdownMenuItem>
-        {game.playable && !game.queueLocked && !game.currentRotation && !game.coopRotation && (
+        {!game.missingFromSteam && game.playable && !game.queueLocked && !game.currentRotation && !game.coopRotation && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Main queue</DropdownMenuLabel>

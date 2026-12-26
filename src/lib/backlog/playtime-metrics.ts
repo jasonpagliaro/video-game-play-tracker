@@ -43,6 +43,19 @@ const FALLBACK_HOURS_BY_COMPLETION_TYPE: Partial<Record<CompletionType, number |
   live_service: null,
 };
 
+type FinishSource = Pick<PlaytimeMetricSource, "completionType" | "estimatedHours" | "mainStoryHours">;
+
+// Only game-specific evidence can satisfy a time filter or affect shortest-first order.
+export function getFinishHours(source: FinishSource) {
+  if (source.completionType && OPEN_ENDED_COMPLETION_TYPES.includes(source.completionType)) return null;
+  return [source.estimatedHours, source.mainStoryHours].find(hours => getEstimateMinutes(hours) != null) ?? null;
+}
+
+export function formatFinishHours(hours: number) {
+  const minutes = Math.max(1, Math.round(hours * 60));
+  return minutes < 60 ? `${minutes}m` : `${hours.toFixed(1).replace(/\.0$/, hours < 10 ? ".0" : "")}h`;
+}
+
 export function getPlaytimeMetrics(source: PlaytimeMetricSource): PlaytimeMetrics {
   const playedMinutes = Math.max(0, source.playtimeMinutes ?? 0);
   const estimate = getEstimate(source);
@@ -64,7 +77,7 @@ export function getPlaytimeMetrics(source: PlaytimeMetricSource): PlaytimeMetric
 
   return {
     played: formatMinutes(playedMinutes),
-    typicalFinish: formatMinutes(estimateMinutes),
+    typicalFinish: formatFinishHours(estimateMinutes / 60),
     remaining: remainingMinutes > 0 ? formatMinutes(remainingMinutes) : "At / over estimate",
     progress: `${progress}%`,
     lastPlayed: formatDate(source.lastPlayed),
@@ -81,13 +94,12 @@ function getEstimate(source: PlaytimeMetricSource): {
     return { minutes: null, basis: "Open-ended type", openEnded: true };
   }
 
-  const savedEstimateMinutes = getEstimateMinutes(source.estimatedHours);
-  if (savedEstimateMinutes != null) {
-    return { minutes: savedEstimateMinutes, basis: "Game-specific estimate", openEnded: false };
-  }
-
-  const story = getEstimateMinutes(source.mainStoryHours);
-  if (story != null) return { minutes: story, basis: "Community main story (HowLongToBeat)", openEnded: false };
+  const hours = getFinishHours(source);
+  if (hours != null) return {
+    minutes: getEstimateMinutes(hours),
+    basis: hours === source.estimatedHours ? "Game-specific estimate" : "Community main story (HowLongToBeat)",
+    openEnded: false,
+  };
 
   const fallbackHours =
     (source.backlogSlot ? FALLBACK_HOURS_BY_SLOT[source.backlogSlot] : undefined) ??

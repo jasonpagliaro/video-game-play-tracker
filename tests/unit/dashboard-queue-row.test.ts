@@ -58,7 +58,7 @@ describe("DashboardQueueRow", () => {
     expect(html).not.toContain("Playtime 45m");
     expect(html).not.toContain("Est 2h");
     expect(html).toContain('data-dashboard-playtime-summary="playtime"');
-    expect(html).toContain("Played");
+    expect(html).toContain("Steam time");
     expect(html).toContain("45m");
     expect(html).toContain("Est. time used");
     expect(html).toContain("38%");

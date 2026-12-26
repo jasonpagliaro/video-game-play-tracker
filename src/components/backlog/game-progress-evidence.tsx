@@ -71,7 +71,7 @@ export function GameProgressEvidence({ game }: { game: GameProgressEvidenceGame 
               <Detail label="PC scan" value={`${detected ? "Detected" : "Not detected"}${scanDate}`} />
             )}
             <Detail label="Current rotation" value={game.coopRotation ? "Co-op" : game.currentRotation ? "Solo" : "No"} />
-            <Detail label="Playtime" value={metrics.played} />
+            <Detail label={game.steamAppId ? "Steam playtime" : "Playtime"} value={metrics.played} />
             <Detail label="Estimated time used" value={metrics.progress} />
             <Detail label="Remaining" value={metrics.remaining} />
             <Detail label="Typical finish" value={metrics.typicalFinish} />

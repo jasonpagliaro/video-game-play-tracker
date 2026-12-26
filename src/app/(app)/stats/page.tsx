@@ -5,14 +5,13 @@ import { DashboardQueueRow } from "@/components/dashboard/dashboard-queue-row";
 import { DashboardQueueStatus } from "@/components/dashboard/dashboard-queue-status";
 import { requireUser } from "@/lib/auth";
 import { getDashboardSummary } from "@/lib/backlog/dashboard";
-import { isRotationSkipActive } from "@/lib/backlog/rotation-fill";
 import { getGames, getSettings } from "@/lib/db/repository";
 
 export default async function StatsPage() {
   const user = await requireUser();
   const [settings, games] = await Promise.all([getSettings(user), getGames(user)]);
   const summary = getDashboardSummary(games, settings);
-  const upcoming = summary.queuedGames.filter((g) => !isRotationSkipActive(g)).slice(0, summary.queue.windowSize);
+  const upcoming = summary.nextWindowGames;
   return (
     <div className="grid gap-5 p-4 lg:p-7">
       <h1 className="text-2xl font-semibold">Library stats</h1>

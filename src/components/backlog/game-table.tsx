@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type ReactNode, useCallback, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -16,7 +16,6 @@ import {
   ArrowUp,
   ChevronsDown,
   ChevronsUp,
-  ListOrdered,
   Minus,
   MoreHorizontal,
   MoveVertical,
@@ -30,7 +29,6 @@ import {
   CompletionTypeBadge,
   InterestBadge,
   SlotBadge,
-  StatusBadge,
   SyncStateBadge,
 } from "@/components/badges/game-badges";
 import { StatusResolutionDialog, type StatusResolutionIntent } from "@/components/backlog/status-resolution-dialog";
@@ -72,13 +70,18 @@ import {
   type GameVisibilityScope,
   type GameVisibilitySnapshot,
 } from "@/lib/backlog/autosave";
-import { formatDate, formatMinutes, formatPercent } from "@/lib/backlog/format";
+import { confirmForceNext, hasForceNextQueueGate } from "./force-next";
+import { RecordReview } from "./record-review";
+import { getPlaytimeMetrics } from "@/lib/backlog/playtime-metrics";
+import { formatDate, formatPercent } from "@/lib/backlog/format";
 import type { AppSettings, GameSummary } from "@/lib/backlog/types";
 import {
   autoSaveGameFieldAction,
   bulkUpdateGamesAction,
   queueCommandFeedbackAction,
+  previewQueueSortAction,
   sortQueueFeedbackAction,
+  toggleInstalledAction,
 } from "@/server/actions/game-actions";
 
 type GhostEntry = {
@@ -106,6 +109,92 @@ const QUEUE_SORT_OPTIONS = [
   { value: "title", label: "Title A-Z" },
 ] as const;
 
+type Preview = NonNullable<Awaited<ReturnType<typeof previewQueueSortAction>>["preview"]>;
+
+function SortPreview({ selected, onDone }: { selected?: string[]; onDone?: () => void }) {
+  const [preset, setPreset] = useState("app_recommendation");
+  const [preview, setPreview] = useState<Preview>();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  function data() {
+    const form = new FormData();
+    form.set("scope", selected ? "selected" : "all");
+    form.set("preset", preset);
+    selected?.forEach(id => form.append("selectedIds", id));
+    return form;
+  }
+
+  async function review() {
+    setError("");
+    setPending(true);
+    try {
+      const result = await previewQueueSortAction(data());
+      if (result.preview) setPreview(result.preview);
+      else setError(result.error);
+    } catch {
+      setError("Preview unavailable. No changes were made.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function apply() {
+    if (!preview) return;
+    const form = data();
+    form.set("preview", preview.fingerprint);
+    setPending(true);
+    try {
+      if (await sortQueueFeedbackAction(form)) onDone?.();
+      else setError("The order could not be applied. Check the queue and preview again.");
+    } catch {
+      setError("Could not confirm the change. Refresh before trying again.");
+    } finally {
+      setPreview(undefined);
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {!selected && <Select value={preset} disabled={pending} onValueChange={v => { setPreset(v); setError(""); }}>
+        <SelectTrigger aria-label="Queue order" className="h-9 w-52"><SelectValue /></SelectTrigger>
+        <SelectContent>{QUEUE_SORT_OPTIONS.map(option =>
+          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+      </Select>}
+      <Button type="button" size="sm" variant="outline" onClick={review}
+        disabled={pending || (!!selected && selected.length < 2)}>
+        {pending ? "Working…" : selected ? "Preview selected rebalance" : "Preview full sort"}
+      </Button>
+      {error && <span role="alert" className="basis-full text-sm text-destructive">{error}</span>}
+      <Dialog open={!!preview} onOpenChange={open => { if (!open && !pending) setPreview(undefined); }}>
+        {preview && <DialogContent className="grid max-h-[88dvh] min-w-0 grid-cols-[minmax(0,1fr)] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{selected ? "Rebalance selected games" : QUEUE_SORT_OPTIONS.find(o => o.value === preset)?.label}</DialogTitle>
+            <DialogDescription>
+              {preview.moves.length} of {preview.total} queue positions would change.
+              {selected ? " Only your selected titles can move." : " This includes games outside the current filters."}
+              {" "}Locked, pinned, deferred and missing games stay put.
+            </DialogDescription>
+          </DialogHeader>
+          {preview.moves.length ? <ol className="max-h-[48dvh] divide-y overflow-y-auto" aria-label="Proposed moves">
+            {preview.moves.map(move => <li key={move.id} className="flex gap-3 py-2 text-sm">
+              <span className="min-w-24 shrink-0 font-mono text-primary">{move.from} → {move.to}</span>
+              <span className="wrap-anywhere">{move.title}</span>
+            </li>)}
+          </ol> : <p className="text-sm">Already in this order.</p>}
+          <DialogFooter>
+            <Button variant="outline" disabled={pending} onClick={() => setPreview(undefined)}>Cancel</Button>
+            <Button disabled={pending || !preview.moves.length} onClick={apply}>
+              {pending ? "Applying…" : "Apply reviewed order"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>}
+      </Dialog>
+    </div>
+  );
+}
+
 export function GameTable({
   games,
   settings,
@@ -128,6 +217,8 @@ export function GameTable({
   const [typeFilter, setTypeFilter] = useState("all");
   const [resolutionIntent, setResolutionIntent] = useState<StatusResolutionIntent>(null);
   const [queueMoveIntent, setQueueMoveIntent] = useState<QueueMoveIntent>(null);
+  const [bulkAction, setBulkAction] = useState("");
+  const [bulkValue, setBulkValue] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [ghosts, setGhosts] = useState<GhostEntry[]>([]);
   const activeGames = rotationGames ?? games.filter((game) => game.currentRotation);
@@ -214,6 +305,7 @@ export function GameTable({
               {row.original.title}
             </Link>
             <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+              {row.original.syncState === "missing_from_latest_sync" && <span className="font-medium text-amber-600">Missing from latest Steam sync</span>}
               {row.original.steamAppId ? <span>App {row.original.steamAppId}</span> : <span>No app id</span>}
               {row.original.notes ? <span className="max-w-48 truncate">- {row.original.notes}</span> : null}
             </div>
@@ -222,7 +314,7 @@ export function GameTable({
       },
       {
         accessorKey: "status",
-        header: "Status",
+        header: "My status",
         cell: ({ row }) => (
           <GameStatusAutoSelect
             key={`${row.original.id}-status-${row.original.status}`}
@@ -237,10 +329,9 @@ export function GameTable({
       },
       {
         id: "badges",
-        header: "State",
+        header: "Category / Type",
         cell: ({ row }) => (
           <div className="flex min-w-64 flex-wrap gap-1">
-            <StatusBadge status={row.original.status} />
             <SlotBadge slot={row.original.backlogSlot} />
             <CompletionTypeBadge completionType={row.original.completionType} />
           </div>
@@ -284,14 +375,19 @@ export function GameTable({
       },
       {
         id: "metrics",
-        header: "Progress",
-        cell: ({ row }) => (
-          <div className="min-w-36 text-xs">
-            <div>{formatMinutes(row.original.playtimeMinutes)}</div>
-            <div className="text-muted-foreground">Ach {formatPercent(row.original.achievementPercent)}</div>
-            <div className="text-muted-foreground">Est {row.original.estimatedHours ?? "-"}h</div>
-          </div>
-        ),
+        header: "Playtime / Finish",
+        cell: ({ row }) => {
+          const game = row.original;
+          const metrics = getPlaytimeMetrics(game);
+          return (
+            <div className="min-w-40 text-xs">
+              <div>{game.steamAppId ? "Steam" : "Played"} {metrics.played}</div>
+              <div className="text-muted-foreground">{game.achievementPercent == null ? "No achievement data" : "Achievements " + formatPercent(game.achievementPercent)}</div>
+              <div className="text-muted-foreground">{metrics.typicalFinish === "-" ? "No estimate" :
+                metrics.typicalFinish === "Open-ended" ? "Open-ended" : `${metrics.typicalFinish} · ${metrics.basis}`}</div>
+            </div>
+          );
+        },
       },
       {
         id: "review",
@@ -320,7 +416,7 @@ export function GameTable({
         cell: ({ row }) => (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon">
+              <Button variant="ghost" size="icon" aria-label={`Actions for ${row.original.title}`}>
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -329,6 +425,7 @@ export function GameTable({
                 <Link href={`/games/${row.original.id}`}>Open detail</Link>
               </DropdownMenuItem>
               <DropdownMenuItem
+                disabled={row.original.syncState === "missing_from_latest_sync"}
                 onClick={() =>
                   setResolutionIntent({
                     kind: "status",
@@ -369,12 +466,20 @@ export function GameTable({
   const [rowLimit, setRowLimit] = useState(40);
   const matchingRows = table.getRowModel().rows;
   const visibleRows = matchingRows.slice(0, rowLimit);
+  const visibleIds = new Set(visibleRows.map(row => row.original.id));
+  const hidden = selectedIds.filter(id => !visibleIds.has(id));
+  function clearSelection() {
+    setSelectedIds([]);
+    setBulkAction("");
+    setBulkValue("");
+  }
   const tableColSpan = columns.length + (view === "queue" ? 1 : 0);
   const ghostsForIndex = (index: number) =>
     ghosts.filter((ghost) => (index === visibleRows.length ? ghost.sourceIndex >= index : ghost.sourceIndex === index));
 
   return (
     <div className="grid gap-3">
+      {view === "all" && <RecordReview games={games} />}
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-1 flex-wrap gap-2">
           <Input
@@ -423,109 +528,108 @@ export function GameTable({
             </SelectContent>
           </Select>
         </div>
-        {showQueueControls ? (
-          <form action={sortQueueFeedbackAction} className="flex flex-wrap items-center gap-2">
-            <Select name="preset" defaultValue="app_recommendation">
-              <SelectTrigger className="h-9 w-52">
-                <SelectValue />
+        {showQueueControls && !selectedIds.length && <SortPreview />}
+      </div>
+
+      {selectedIds.length > 0 && (
+        <div className="grid min-w-0 gap-3 rounded-lg border bg-card p-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <strong>{selectedIds.length} selected</strong>
+            {hidden.length > 0 && <>
+              <span role="alert">{hidden.length} hidden. Remove them or restore the view before applying.</span>
+              <Button size="sm" variant="outline" onClick={() => setSelectedIds(ids => ids.filter(id => visibleIds.has(id)))}>
+                Remove hidden
+              </Button>
+            </>}
+            <Button size="sm" variant="ghost" onClick={clearSelection}>Clear selection</Button>
+          </div>
+          <div className="flex max-h-32 flex-wrap gap-1 overflow-auto">
+            {selectedIds.map(id => {
+              const title = games.find(g => g.id === id)?.title ?? "Unavailable game";
+              return <Button key={id} size="sm" variant="secondary" className="h-auto max-w-full whitespace-normal"
+                aria-label={"Deselect " + title} onClick={() => setSelectedIds(ids => ids.filter(v => v !== id))}>
+                {hidden.includes(id) && "Hidden · "}{title}<X />
+              </Button>;
+            })}
+          </div>
+          {!hidden.length && <div className="flex flex-wrap items-center gap-2">
+            <form action={async data => {
+              if (await bulkUpdateGamesAction(data)) clearSelection();
+            }} className="flex min-w-0 flex-wrap items-center gap-2">
+            {selectedIds.map(id => <input key={id} type="hidden" name="selectedIds" value={id} />)}
+            <Select name="bulkAction" value={bulkAction} onValueChange={action => { setBulkAction(action); setBulkValue(""); }}>
+              <SelectTrigger aria-label="Bulk edit" className="h-9">
+                <SelectValue placeholder="Choose edit" />
               </SelectTrigger>
               <SelectContent>
-                {QUEUE_SORT_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
+                <SelectItem value="set_status">Set status</SelectItem>
+                <SelectItem value="set_slot">Set slot</SelectItem>
+                <SelectItem value="set_completion_type">Set type</SelectItem>
+                <SelectItem value="set_interest">Set interest</SelectItem>
+                <SelectItem value="park">Park selected</SelectItem>
+                <SelectItem value="wont_complete">Won&apos;t Complete</SelectItem>
+                <SelectItem value="add_to_queue">Add to queue</SelectItem>
+                <SelectItem value="remove_rotation">Remove active</SelectItem>
+                <SelectItem value="mark_ignored">Mark ignored</SelectItem>
+                <SelectItem value="recalculate_priority">Recalc priority</SelectItem>
+              </SelectContent>
+            </Select>
+            {bulkAction === "set_status" && <Select name="statusValue" value={bulkValue} onValueChange={setBulkValue}>
+              <SelectTrigger aria-label="Status" className="h-9">
+                <SelectValue placeholder="Choose value" />
+              </SelectTrigger>
+              <SelectContent>
+                {GAME_STATUSES.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {STATUS_LABELS[status]}
                   </SelectItem>
                 ))}
               </SelectContent>
-            </Select>
-            <PendingSubmitButton size="sm" variant="outline" className="gap-2" pendingLabel="Sorting...">
-              <ListOrdered className="h-4 w-4" />
-              Sort queue
-            </PendingSubmitButton>
-          </form>
-        ) : null}
-      </div>
-
-      {selectedIds.length > 0 ? (
-        <form action={bulkUpdateGamesAction} className="grid gap-2 rounded-lg border border-border bg-card p-3 md:grid-cols-[160px_160px_190px_170px_170px_auto] md:items-end">
-          {selectedIds.map((id) => (
-            <input key={id} type="hidden" name="selectedIds" value={id} />
-          ))}
-          <Select name="bulkAction" defaultValue="set_status">
-            <SelectTrigger className="h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="set_status">Set status</SelectItem>
-              <SelectItem value="set_slot">Set slot</SelectItem>
-              <SelectItem value="set_completion_type">Set type</SelectItem>
-              <SelectItem value="set_interest">Set interest</SelectItem>
-              <SelectItem value="park">Park selected</SelectItem>
-              <SelectItem value="wont_complete">Won&apos;t Complete</SelectItem>
-              <SelectItem value="add_to_queue">Add to queue</SelectItem>
-              <SelectItem value="remove_rotation">Remove active</SelectItem>
-              <SelectItem value="mark_ignored">Mark ignored</SelectItem>
-              <SelectItem value="recalculate_priority">Recalc priority</SelectItem>
-              <SelectItem value="rebalance_selected">Rebalance selected</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select name="statusValue" defaultValue="not_started">
-            <SelectTrigger className="h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {GAME_STATUSES.map((status) => (
-                <SelectItem key={status} value={status}>
-                  {STATUS_LABELS[status]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select name="slotValue" defaultValue="short">
-            <SelectTrigger className="h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {BACKLOG_SLOTS.map((slot) => (
-                <SelectItem key={slot} value={slot}>
-                  {SLOT_LABELS[slot]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select name="typeValue" defaultValue="completable">
-            <SelectTrigger className="h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {COMPLETION_TYPES.map((type) => (
-                <SelectItem key={type} value={type}>
-                  {COMPLETION_TYPE_LABELS[type]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select name="interestValue" defaultValue="unknown">
-            <SelectTrigger className="h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PERSONAL_INTERESTS.map((interest) => (
-                <SelectItem key={interest} value={interest}>
-                  {INTEREST_LABELS[interest]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="flex gap-2">
-            <Button type="submit" size="sm">
+            </Select>}
+            {bulkAction === "set_slot" && <Select name="slotValue" value={bulkValue} onValueChange={setBulkValue}>
+              <SelectTrigger aria-label="Category" className="h-9">
+                <SelectValue placeholder="Choose value" />
+              </SelectTrigger>
+              <SelectContent>
+                {BACKLOG_SLOTS.map((slot) => (
+                  <SelectItem key={slot} value={slot}>
+                    {SLOT_LABELS[slot]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>}
+            {bulkAction === "set_completion_type" && <Select name="typeValue" value={bulkValue} onValueChange={setBulkValue}>
+              <SelectTrigger aria-label="Finish style" className="h-9">
+                <SelectValue placeholder="Choose value" />
+              </SelectTrigger>
+              <SelectContent>
+                {COMPLETION_TYPES.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {COMPLETION_TYPE_LABELS[type]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>}
+            {bulkAction === "set_interest" && <Select name="interestValue" value={bulkValue} onValueChange={setBulkValue}>
+              <SelectTrigger aria-label="Interest" className="h-9">
+                <SelectValue placeholder="Choose value" />
+              </SelectTrigger>
+              <SelectContent>
+                {PERSONAL_INTERESTS.map((interest) => (
+                  <SelectItem key={interest} value={interest}>
+                    {INTEREST_LABELS[interest]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>}
+            <PendingSubmitButton size="sm" disabled={!bulkAction || (bulkAction.startsWith("set_") && !bulkValue)} pendingLabel="Applying…">
               Apply to {selectedIds.length}
-            </Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => setSelectedIds([])}>
-              Clear
-            </Button>
-          </div>
-        </form>
-      ) : null}
+            </PendingSubmitButton>
+            </form>
+            {selectedIds.length >= 2 && <SortPreview key={selectedIds.join(",")} selected={selectedIds} onDone={clearSelection} />}
+          </div>}
+        </div>
+      )}
 
       <div className="overflow-hidden rounded-lg border border-border">
         <div className="overflow-x-auto">
@@ -739,9 +843,13 @@ function ForceNextQueueButton({
   disabled?: boolean;
 }) {
   return (
-    <form action={action}>
+    <form action={action} onSubmit={event => { if (!confirmForceNext(game)) event.preventDefault(); }}>
       <input type="hidden" name="gameId" value={game.id} />
       <input type="hidden" name="command" value="force_next_in_queue" />
+      <input type="hidden" name="expectedStatus" value={game.status} />
+      <input type="hidden" name="expectedRank" value={game.queueRank ?? ""} />
+      <input type="hidden" name="expectedDependency" value={game.deferUntilGameId ?? ""} />
+      <input type="hidden" name="expectedSkipUntil" value={game.rotationSkipUntil?.getTime() ?? ""} />
       <PendingSubmitButton
         size={label ? "sm" : "icon"}
         variant="secondary"
@@ -951,20 +1059,7 @@ function canAddToQueue(game: GameSummary) {
 }
 
 function canForceNextInQueue(game: GameSummary) {
-  return !game.currentRotation && !game.coopRotation;
-}
-
-function hasForceNextQueueGate(game: GameSummary) {
-  return (
-    game.parkedForLater ||
-    game.rotationSkipUntil != null ||
-    game.syncState === "ignored" ||
-    game.status === "completed" ||
-    game.status === "done_for_now" ||
-    game.status === "dnf" ||
-    game.status === "parked" ||
-    game.status === "wont_complete"
-  );
+  return !game.currentRotation && !game.coopRotation && !game.queueLocked && game.syncState !== "missing_from_latest_sync";
 }
 
 function InstalledToggle({
@@ -976,12 +1071,32 @@ function InstalledToggle({
   sourceIndex: number;
   onSaved: (game: Pick<GameSummary, "id" | "title">, sourceIndex: number, snapshot: GameVisibilitySnapshot) => void;
 }) {
+  const [pending, startTransition] = useTransition();
   const field = useAutoSaveField<boolean, GameVisibilitySnapshot>({
     initialValue: game.installed,
     save: (value) => autoSaveGameFieldAction({ gameId: game.id, field: "installed", value }),
     serialize: (value) => String(value),
     onSaved: (snapshot) => onSaved(game, sourceIndex, snapshot),
   });
+
+  if (game.status === "installed" && field.value) {
+    function uninstall(nextStatus: "not_started" | "in_progress") {
+      const form = new FormData();
+      form.set("gameId", game.id);
+      form.set("installed", "false");
+      form.set("nextStatus", nextStatus);
+      startTransition(() => toggleInstalledAction(form));
+    }
+    return <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" disabled={pending} aria-label={`Mark ${game.title} uninstalled`}>Installed</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem onSelect={() => uninstall("not_started")}>Mark uninstalled · Not Started</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => uninstall("in_progress")}>Mark uninstalled · In Progress</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>;
+  }
 
   return (
     <div className="grid gap-1">
@@ -990,9 +1105,10 @@ function InstalledToggle({
         size="sm"
         variant={field.value ? "default" : "outline"}
         className="h-8"
+        aria-pressed={field.value}
         onClick={() => field.setAndSave(!field.value)}
       >
-        Installed
+        {field.value ? "Installed" : "Not installed"}
       </Button>
       <AutoSaveStatus status={field.status} message={field.message} />
     </div>
@@ -1029,8 +1145,8 @@ function RotationToggle({
 
   return (
     <div className="grid gap-1">
-      <Button type="button" size="sm" variant={field.value ? "default" : "outline"} className="h-8" onClick={handleClick}>
-        Active
+      <Button type="button" size="sm" variant={field.value ? "default" : "outline"} className="h-8" disabled={!field.value && game.syncState === "missing_from_latest_sync"} aria-pressed={field.value} onClick={handleClick}>
+        {field.value ? "Active" : "Inactive"}
       </Button>
       <AutoSaveStatus status={field.status} message={field.message} />
     </div>

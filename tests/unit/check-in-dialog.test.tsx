@@ -26,7 +26,7 @@ describe("active game check-ins", () => {
   it("saves just the explicit decision, ratings and milestone against the original co-op snapshot", async () => {
     save.mockResolvedValueOnce({ ok: true });
     const { rerender } = render(<CheckInHistory game={game} history={[previous]} />);
-    fireEvent.click(button("Check in"));
+    fireEvent.click(button("Check-in due"));
     rerender(<CheckInHistory game={{ ...game, checkIn: null }} history={[]} />);
     fireEvent.click(screen.getByRole("radio", { name: "Pause" }));
     expect(screen.getByText(/end of your main queue/)).toBeTruthy();

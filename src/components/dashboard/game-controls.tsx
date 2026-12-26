@@ -37,6 +37,7 @@ export type Controls = {
     prerequisiteId?: string;
     replacementGameId?: string;
     fromPicker?: boolean;
+    nextStatus?: "not_started" | "in_progress";
     targetGameId?: string;
   }) => void;
 };
@@ -67,7 +68,7 @@ export function MoreActions({ game, controls }: Props) {
             <DropdownMenuItem onSelect={() => show({ kind: "resume", game })}><NotebookPen />Where I left off</DropdownMenuItem>
             {game.coopRotation && (
               <>
-                <DropdownMenuItem onSelect={() => controls.full ? show({ kind: "replace", game }) : run(game, "play")}>
+                <DropdownMenuItem disabled={game.missingFromSteam} onSelect={() => controls.full ? show({ kind: "replace", game }) : run(game, "play")}>
                   <Play />Move to solo
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => run(game, "leave_coop")}><Users />Remove from co-op</DropdownMenuItem>
@@ -79,7 +80,7 @@ export function MoreActions({ game, controls }: Props) {
             <DropdownMenuSeparator />
           </>
         )}
-        {(game.playable || game.currentRotation) && (
+        {!game.missingFromSteam && (game.playable || game.currentRotation) && (
           <DropdownMenuItem onSelect={() => run(game, "play_coop")}><Users />{active ? "Move to co-op" : "Play in co-op"}</DropdownMenuItem>
         )}
         {!active && <DropdownMenuItem onSelect={() => show({ kind: "resume", game })}><NotebookPen />Where I left off</DropdownMenuItem>}
@@ -109,7 +110,10 @@ export function MoreActions({ game, controls }: Props) {
           <DropdownMenuItem onSelect={() => controls.addBedtime?.(game)}><Moon />Add to Bedtime</DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => show({ kind: "note", game })}><Bookmark />{game.note ? "Edit" : "Add"} note</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => run(game, "installed")}><Monitor />Mark {game.installed ? "uninstalled" : "installed"}</DropdownMenuItem>
+        {game.installed && game.status === "installed" ? <>
+          <DropdownMenuItem onSelect={() => run(game, "installed", { nextStatus: "not_started" })}>Mark uninstalled · Not Started</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => run(game, "installed", { nextStatus: "in_progress" })}>Mark uninstalled · In Progress</DropdownMenuItem>
+        </> : <DropdownMenuItem onSelect={() => run(game, "installed")}><Monitor />Mark {game.installed ? "uninstalled" : "installed"}</DropdownMenuItem>}
         {game.manualInstall && game.detectedInstalled != null &&
           <DropdownMenuItem onSelect={() => run(game, "detect")}><Monitor />Use PC detection ({game.detectedInstalled ? "installed" : "uninstalled"})</DropdownMenuItem>}
         <DropdownMenuSeparator />
@@ -124,7 +128,13 @@ export function RowActions({ game, controls, inbox = false }: Props & { inbox?: 
   const { full, run, busy, skipDays, show, first, last } = controls;
   const queued = game.queuePosition != null;
   const later = game.parked || game.snoozed;
-  const resume = game.status === "in_progress" || game.playtimeMinutes > 0;
+  const resume = game.status === "in_progress";
+  if (game.missingFromSteam && !game.currentRotation && !game.coopRotation) return (
+    <div className="flex items-center gap-1">
+      <Button asChild variant="outline"><Link href={`/games/${game.id}`}>Review</Link></Button>
+      <MoreActions game={game} controls={controls} />
+    </div>
+  );
   if (inbox) return (
     <div className="flex flex-wrap items-center gap-1 max-[400px]:[&_button]:px-1.5 max-[375px]:gap-0">
       <Button variant="ghost" disabled={busy} title={queued ? "Keep in queue" : game.parked ? "Keep parked" : "Keep in library"} onClick={() => run(game, "reviewed")}>

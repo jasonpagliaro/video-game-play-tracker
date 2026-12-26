@@ -219,7 +219,7 @@ describe("queue balancing", () => {
     ).toEqual(["b", "c", "a", "d"]);
   });
 
-  it("forces an unqueued game to the next queue slot and shifts locked games down", () => {
+  it("pins an unqueued game without rewriting existing ranks or locks", () => {
     const queue = [
       game("locked", "horror", 50, { queueLocked: true, queueRank: 1000 }),
       game("a", "action", 50, { queueRank: 2000 }),
@@ -229,9 +229,9 @@ describe("queue balancing", () => {
 
     expect(ranked.map((item) => [item.id, item.queueRank, item.queueLocked])).toEqual([
       ["manual", 1, false],
-      ["locked", 2000, true],
-      ["a", 3000, false],
-      ["b", 4000, false],
+      ["locked", 1000, true],
+      ["a", 2000, false],
+      ["b", 3000, false],
     ]);
   });
 

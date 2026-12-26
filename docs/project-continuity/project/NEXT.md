@@ -6,7 +6,7 @@ After the next scheduled Steam refresh, check the first achievement batch, indep
 
 ## Current Work Mode
 
-Phases 1 through 4C are implemented. Keep future suggestions inside existing workflows unless a dedicated view solves a demonstrated problem.
+Phases 1 through 5B are implemented. Leave the optional record review to the player. Phases 5C and 5D remain proposals. Keep future suggestions inside existing workflows unless a dedicated view solves a demonstrated problem.
 
 ## Boundaries
 

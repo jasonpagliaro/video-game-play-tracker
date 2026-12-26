@@ -33,6 +33,7 @@ export function CsvImportPanel({ defaultDecision = "review" }: { defaultDecision
     if (!file) return;
     setError(null);
     setResult(null);
+    setPreview(null);
     const data = new FormData();
     data.set("file", file);
     const response = await fetch("/api/import/preview", { method: "POST", body: data });
@@ -45,7 +46,7 @@ export function CsvImportPanel({ defaultDecision = "review" }: { defaultDecision
   }
 
   async function applyImport() {
-    if (!file) return;
+    if (!file || !preview?.validCount) return;
     setError(null);
     const data = new FormData();
     data.set("file", file);
@@ -57,6 +58,7 @@ export function CsvImportPanel({ defaultDecision = "review" }: { defaultDecision
       return;
     }
     setResult(json);
+    setPreview(null);
   }
 
   return (
@@ -72,13 +74,19 @@ export function CsvImportPanel({ defaultDecision = "review" }: { defaultDecision
               id="csv-file"
               type="file"
               accept=".csv,text/csv"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              disabled={pending}
+              onChange={(event) => {
+                setFile(event.target.files?.[0] ?? null);
+                setPreview(null);
+                setResult(null);
+                setError(null);
+              }}
             />
           </div>
           <div className="grid gap-2 md:grid-cols-[240px_1fr] md:items-end">
             <div className="grid gap-2">
               <Label>New game handling</Label>
-              <Select value={decision} onValueChange={(value) => setDecision(value as ImportDecision)}>
+              <Select value={decision} disabled={pending} onValueChange={(value) => setDecision(value as ImportDecision)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -96,11 +104,14 @@ export function CsvImportPanel({ defaultDecision = "review" }: { defaultDecision
                 type="button"
                 variant="outline"
                 disabled={!file || pending}
-                onClick={() => startTransition(previewFile)}
+                onClick={() => startTransition(() => previewFile().catch(() => setError("Preview failed. Try again.")))}
               >
                 Preview
               </Button>
-              <Button type="button" disabled={!file || !preview || pending} onClick={() => startTransition(applyImport)}>
+              <Button type="button" disabled={!file || !preview?.validCount || pending} onClick={() => startTransition(() => applyImport().catch(() => {
+                setPreview(null);
+                setError("Import could not be confirmed. Check your library before retrying.");
+              }))}>
                 <Upload className="mr-2 h-4 w-4" />
                 Apply import
               </Button>

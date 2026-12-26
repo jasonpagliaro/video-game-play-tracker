@@ -1,5 +1,6 @@
-import { OPEN_ENDED_COMPLETION_TYPES, SLOT_LABELS, STATUS_LABELS } from "./constants";
-import { isCheckInDue } from "./check-ins";
+import { SLOT_LABELS, STATUS_LABELS } from "./constants";
+import { getFinishHours } from "./playtime-metrics";
+import { isCheckInDue, needsCheckInBaseline } from "./check-ins";
 import { formatMinutes } from "./format";
 import { isPlayableStatus, isQueueEligible, reorderQueueByCommand, type QueueMove } from "./queue";
 import { isRotationSkipActive } from "./rotation-fill";
@@ -45,13 +46,15 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
       : parked ? "Parked" : null;
 
     const playable = (isQueueEligible(game) || parked) && game.syncState !== "ignored";
-    const finishHours = OPEN_ENDED_COMPLETION_TYPES.includes(completionType) ? null :
-      [game.estimatedHours, game.mainStoryHours].find((hours) => hours != null && Number.isFinite(hours) && hours > 0) ?? null;
+    const finishHours = getFinishHours(game);
+    const missingFromSteam = game.syncState === "missing_from_latest_sync";
     return {
       id, title, steamAppId, status, currentRotation, backlogSlot, completionType, installed,
       coopRotation, resumeNote, skipUntil,
       checkIn: game.checkIn ?? null,
       checkInDue: isCheckInDue(game, settings, now),
+      firstCheckIn: needsCheckInBaseline(game, settings),
+      missingFromSteam,
       deferUntilGameId: game.deferUntilGameId ?? null,
       skipCount: game.rotationSkipCount,
       bedtimeRank: game.bedtimeRank ?? null,
@@ -65,7 +68,7 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
       finishHours,
       personalInterest: game.personalInterest,
       playedRecently: elapsed != null && elapsed >= 0 && elapsed < 30,
-      suggestible: isPlayableStatus(game) && !deferred && game.syncState !== "missing_from_latest_sync",
+      suggestible: isPlayableStatus(game) && !deferred && !missingFromSteam,
       manualInstall: game.installOverride != null,
       detectedInstalled: game.detectedInstalled ?? null,
       inboxPending: !!game.inboxPending && playable && !snoozed,

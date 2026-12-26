@@ -52,7 +52,7 @@ describe("DashboardPlaytimeSummary", () => {
     expect(html).not.toContain("Remaining");
   });
 
-  it("shows open-ended games as ongoing", () => {
+  it("labels open-ended games without inferring status", () => {
     const html = renderToStaticMarkup(
       createElement(DashboardPlaytimeSummary, {
         game: {
@@ -67,8 +67,8 @@ describe("DashboardPlaytimeSummary", () => {
 
     expect(html).toContain("Played");
     expect(html).toContain("10h");
-    expect(html).toContain("Status");
-    expect(html).toContain("Ongoing");
+    expect(html).toContain("Finish");
+    expect(html).toContain("Open-ended");
     expect(html).not.toContain("Est. time used");
   });
 

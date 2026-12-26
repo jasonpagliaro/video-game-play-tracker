@@ -38,11 +38,12 @@ export function ActionDialog({ dialog, close, controls, items, lists, returnToPi
     const incoming = dialog.kind === "replace" ? dialog.game : undefined;
     const outgoing = dialog.kind === "pick" ? dialog.outgoing : undefined;
     const coop = dialog.kind === "pick" && dialog.coop;
-    const eligible = items.filter((g) => g.playable || (coop && g.currentRotation));
+    const eligible = items.filter((g) => !g.missingFromSteam && (g.playable || (coop && g.currentRotation)));
+    const queue = lists.queue.filter(g => !g.missingFromSteam);
     const candidates = incoming ? lists.active : filter.trim()
       ? searchDashboardGames(eligible, filter, { limit: 25 })
-      : coop ? [...lists.active, ...lists.queue, ...eligible.filter((g) => !g.currentRotation && g.queuePosition == null)].slice(0, 12)
-      : lists.queue.length ? lists.queue.slice(0, 8) : items.filter((g) => g.playable && !g.later).slice(0, 8);
+      : coop ? [...lists.active.filter(g => !g.missingFromSteam), ...queue, ...eligible.filter((g) => !g.currentRotation && g.queuePosition == null)].slice(0, 12)
+      : queue.length ? queue.slice(0, 8) : eligible.filter((g) => g.playable && !g.later).slice(0, 8);
     title = coop ? "Add to co-op" : incoming ? "Swap in " + incoming.title : outgoing ? "Swap out " + outgoing.title : "Add to Now playing";
     description = coop ? "Move a game here from solo or your library. Co-op games have their own list and use no solo slots." : incoming
       ? `Choose a game to send to ${incoming.queuePosition ? "position #" + incoming.queuePosition : "the first available queue spot"}. Its notes and play history stay with it.`

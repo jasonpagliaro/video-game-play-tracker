@@ -28,7 +28,8 @@ export function DashboardQueueRow({
           <Link href={`/games/${game.id}`} className="min-w-0 font-medium leading-snug underline-offset-4 hover:underline">
             <span className="line-clamp-1">{game.title}</span>
           </Link>
-          <StatusBadge status={game.status} />
+          <span className="text-xs text-muted-foreground">My status</span> <StatusBadge status={game.status} />
+          {game.syncState === "missing_from_latest_sync" && <Badge variant="outline">Missing from Steam sync</Badge>}
         </div>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <DeckPlayabilityBadge game={game} />

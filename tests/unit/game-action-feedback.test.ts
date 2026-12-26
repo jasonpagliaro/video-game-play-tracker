@@ -10,7 +10,7 @@ const repositoryMocks = vi.hoisted(() => ({
   getGameVisibilitySnapshot: vi.fn(),
   markGameWontCompleteFromSuggestion: vi.fn(),
   parkGameForLater: vi.fn(),
-  rebalanceUserQueue: vi.fn(),
+  previewQueueSort: vi.fn(),
   returnParkedGameToQueue: vi.fn(),
   setCurrentRotation: vi.fn(),
   setInstalled: vi.fn(),
@@ -183,12 +183,12 @@ describe("game action feedback", () => {
   });
 
   it("confirms sort and return-to-queue actions", async () => {
-    await sortQueueFeedbackAction(formData({ preset: "app_recommendation" }));
+    await sortQueueFeedbackAction(formData({ preset: "app_recommendation", scope: "all", preview: "confirmed" }));
     await returnParkedGameToQueueFeedbackAction(formData({ gameId: "game-1" }));
 
     expect(repositoryMocks.sortUserQueue).toHaveBeenCalledWith(
       { id: "user-1", email: "user@example.com", role: "authenticated" },
-      "app_recommendation",
+      "app_recommendation", "confirmed", undefined,
     );
     expect(repositoryMocks.returnParkedGameToQueue).toHaveBeenCalledWith(
       { id: "user-1", email: "user@example.com", role: "authenticated" },

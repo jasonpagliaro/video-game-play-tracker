@@ -1,3 +1,4 @@
+import { reviewLabels, reviewReasons } from "@/lib/backlog/record-review";
 import { CompletionTypeBadge, SlotBadge, StatusBadge, SyncStateBadge } from "@/components/badges/game-badges";
 import { CheckInHistory } from "@/components/backlog/check-in-history";
 import { GameDetailEditor } from "@/components/backlog/game-detail-editor";
@@ -35,10 +36,11 @@ export default async function GameDetailPage({ params }: { params: Promise<{ id:
       <BoardReturnLink gameId={id} sessionKey={boardSessionKey(user.id)} />
       <PageHeader title={game.title} description={game.steamAppId ? `Steam App ${game.steamAppId}` : "Manual or unmatched game"} />
       <div className="flex flex-wrap gap-2">
-        <StatusBadge status={game.status} />
+        <span className="text-sm">My status</span> <StatusBadge status={game.status} />
         <SlotBadge slot={game.backlogSlot} />
         <CompletionTypeBadge completionType={game.completionType} />
         <SyncStateBadge syncState={game.syncState} />
+        {reviewReasons(game).map(reason => <span key={reason} className="text-xs text-muted-foreground">{reviewLabels[reason]}</span>)}
       </div>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,34%)]">
         <GameDetailEditor

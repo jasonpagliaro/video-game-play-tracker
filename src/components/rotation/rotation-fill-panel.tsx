@@ -6,6 +6,7 @@ import { DeckPlayabilityBadge, DeckPlayabilitySummary } from "@/components/dashb
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PendingSubmitButton } from "@/components/ui/pending-submit-button";
+import { isQueueEligible } from "@/lib/backlog/queue";
 import { formatDate, formatMinutes } from "@/lib/backlog/format";
 import {
   getOpenRotationSlots,
@@ -39,6 +40,10 @@ export function RotationFillPanel({
     now,
     limit: Math.max(1, openSlots),
   });
+  const positions = new Map(games
+    .filter(game => game.queueRank != null && isQueueEligible(game) && !isRotationSkipActive(game, now))
+    .sort((a, b) => a.queueRank! - b.queueRank!)
+    .map((game, i) => [game.id, i + 1]));
   const skippedCount = games.filter((game) => game.queueRank != null && isRotationSkipActive(game, now)).length;
 
   return (
@@ -47,7 +52,8 @@ export function RotationFillPanel({
         <CardTitle className="text-base">{title}</CardTitle>
         <CardDescription>
           {openSlots} open {openSlots === 1 ? "slot" : "slots"}
-          {skippedCount ? `; ${skippedCount} temporarily skipped` : ""}
+          {skippedCount ? ` · ${skippedCount} temporarily skipped` : ""}
+          {" · "}Suggestions balance categories. Numbers show Up next positions.
         </CardDescription>
         <CardAction>
           <form action={fillRotationFromQueueAction}>
@@ -60,11 +66,11 @@ export function RotationFillPanel({
       </CardHeader>
       <CardContent className="grid gap-3">
         {candidates.length ? (
-          candidates.map((game, index) => (
+          candidates.map((game) => (
             <RotationSuggestionRow
               key={game.id}
               game={game}
-              position={index + 1}
+              position={positions.get(game.id)!}
               settings={settings}
             />
           ))
@@ -109,7 +115,7 @@ function RotationSuggestionRow({
         </div>
         <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
           <span>Skipped {game.rotationSkipCount}/{settings.rotationSkipLimit}</span>
-          <span>Playtime {formatMinutes(game.playtimeMinutes)}</span>
+          <span>{game.steamAppId ? "Steam" : "Playtime"} {formatMinutes(game.playtimeMinutes)}</span>
           <span>Last {formatDate(game.lastPlayed)}</span>
         </div>
         <DeckPlayabilitySummary game={game} className="mt-1" />
@@ -138,7 +144,7 @@ function RotationSuggestionRow({
         <GameActionForm action={markGameWontCompleteFromSuggestionAction} gameId={game.id}>
           <PendingSubmitButton size="sm" variant="ghost" className="gap-1" pendingLabel="Marking...">
             <CircleSlash className="h-3.5 w-3.5" />
-            Won&apos;t
+            Won&apos;t complete
           </PendingSubmitButton>
         </GameActionForm>
       </div>
