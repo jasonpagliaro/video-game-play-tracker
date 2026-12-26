@@ -106,6 +106,18 @@ describe("game action feedback", () => {
     });
   });
 
+  it("checks the destination rank before forwarding a drop", async () => {
+    const move = { gameId: "moved", command: "move_after", targetGameId: "other", expectedRank: "1000" };
+    await queueCommandFeedbackAction(formData({ ...move, expectedTargetRank: "invalid" }));
+    expect(repositoryMocks.applyQueueCommand).not.toHaveBeenCalled();
+    expect(parseActionFeedback(cookieMocks.set.mock.calls[0][1])).toMatchObject({ status: "error" });
+    await queueCommandFeedbackAction(formData({ ...move, expectedTargetRank: "4000" }));
+    expect(repositoryMocks.applyQueueCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "user-1" }),
+      { ...move, expectedRank: 1000, expectedTargetRank: 4000 },
+    );
+  });
+
   it("passes the visible queue and optimistic state to authenticated commands", async () => {
     await queueCommandFeedbackAction(formData({
       gameId: "moved", command: "promote", expectedRank: "3000", availableOnly: "true",

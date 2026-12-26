@@ -1020,7 +1020,13 @@ function checkGameState(game: GameRow, input: ExpectedGameState) {
 
 export async function applyQueueCommand(
   user: AppUser,
-  input: ExpectedGameState & { gameId: string; command: QueueCommand; targetGameId?: string; availableOnly?: boolean },
+  input: ExpectedGameState & {
+    gameId: string;
+    command: QueueCommand;
+    targetGameId?: string;
+    expectedTargetRank?: number;
+    availableOnly?: boolean;
+  },
 ) {
   if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
   return withUserDb(user, async (tx) => {
@@ -1105,6 +1111,9 @@ export async function applyQueueCommand(
       const moveTarget = visible.find((game) => game.id === input.targetGameId);
       if (!moveTarget) throw new Error("Target game is not queued.");
       if (moveTarget.queueLocked) throw new Error("Choose an unlocked target game.");
+      if (input.expectedTargetRank !== undefined && input.expectedTargetRank !== moveTarget.queueRank) {
+        throw new Error("The destination changed elsewhere. Check the queue and try again.");
+      }
     }
 
     const queue = reorderQueueByCommand(visible, {

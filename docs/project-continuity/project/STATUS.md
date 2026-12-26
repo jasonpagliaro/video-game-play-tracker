@@ -22,6 +22,7 @@ The continuity install is documentation and validation only. It does not change 
 
 ### December 25, 2026
 
+- Up next on Home and Queue supports drag-and-drop with a destination number, edge scrolling and Escape to cancel. The grip also opens position entry and supports arrow keys. Browser checks used seeded data, a mouse and emulated touch at widths down to 320 px. An isolated 614-game PostgreSQL test confirmed that drops in both directions preserved locked and deferred ranks and that a stale destination was rejected.
 - Home now shows the current games, an available queue, Later and the last 30 days of additions. Search includes games outside the queue. Notes are editable in place. Stats and bulk sorting have separate views.
 - Manual rank changes skip locked games and, in the compact list, deferred games. New Steam titles can append without rearranging existing picks. Swaps preserve notes, playtime, installation and start dates. Pause uses the first available queue spot. A timed deferral keeps a queued game's slot and supports early return. Parking uses the player's existing installation preference.
 - Production history before the change showed a one-day interval and successful checks every other day from December 17 through 25. The daily cron now compares whole hours, Home catches up when overdue and Sync now checks a saved Steam profile on demand. Optional enrichment is limited to eight titles per check. The next production cron result remains to be observed.

@@ -51,6 +51,22 @@ async function main() {
       gameId: id(4), command: "move_before", targetGameId: id(5), availableOnly: true,
     });
     assert.deepEqual((await queue()).slice(0, 5), ["1", "2", "3", "4", "5"]);
+    // A second tab moves the destination while the source stays put.
+    const drop = () => applyQueueCommand(user, {
+      gameId: id(1), command: "move_after", targetGameId: id(5), availableOnly: true,
+      expectedRank: 1000, expectedTargetRank: 5000,
+    });
+    await applyQueueCommand(user, { gameId: id(5), command: "demote", availableOnly: true });
+    await assert.rejects(drop(), /destination changed elsewhere/);
+    assert.deepEqual((await queue()).slice(0, 6), ["1", "2", "3", "4", "6", "5"]);
+    await applyQueueCommand(user, { gameId: id(5), command: "promote", availableOnly: true });
+    await drop();
+    assert.deepEqual((await queue()).slice(0, 6), ["4", "2", "3", "5", "1", "6"]);
+    await applyQueueCommand(user, {
+      gameId: id(1), command: "move_before", targetGameId: id(4), availableOnly: true,
+      expectedRank: 5000, expectedTargetRank: 1000,
+    });
+    assert.deepEqual((await queue()).slice(0, 6), ["1", "2", "3", "4", "5", "6"]);
     assert.equal((await getGame(user, id(2)))?.rotationSkipCount, 0);
     await applyRotationCommand(user, { gameId: id(2), command: "unskip" });
     await applyRotationCommand(user, { gameId: id(2), command: "skip" });

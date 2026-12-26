@@ -1,6 +1,6 @@
 import { SLOT_LABELS, STATUS_LABELS } from "./constants";
 import { formatMinutes } from "./format";
-import { isQueueEligible } from "./queue";
+import { isQueueEligible, reorderQueueByCommand, type QueueMove } from "./queue";
 import { isRotationSkipActive } from "./rotation-fill";
 import type { AppSettings, GameSummary } from "./types";
 
@@ -69,15 +69,14 @@ export function getPlayLists(items: PlayGame[]) {
   return { active, queue, movable, later, recent };
 }
 
-// Keep the current page and row keys stable while the server confirms a move.
-export function previewMove(items: PlayGame[], move: { id: string; offset: -1 | 1 }) {
-  const { movable } = getPlayLists(items);
-  const index = movable.findIndex((g) => g.id === move.id);
-  const neighbor = movable[index + move.offset];
-  if (index < 0 || !neighbor) return items;
+// Use the same ordering rules as the server, but keep the last confirmed
+// database ranks for stale-write checks until revalidation finishes.
+export function previewMove(items: PlayGame[], move: QueueMove) {
+  const available = items.filter((game) => game.queuePosition != null);
+  const ordered = reorderQueueByCommand(available, move);
+  const positions = new Map(ordered.map((game, i) => [game.id, i + 1]));
   return items.map((game) => {
-    if (game.id === move.id) return { ...game, queuePosition: neighbor.queuePosition };
-    if (game.id === neighbor.id) return { ...game, queuePosition: movable[index].queuePosition };
-    return game;
+    const queuePosition = positions.get(game.id);
+    return queuePosition && queuePosition !== game.queuePosition ? { ...game, queuePosition } : game;
   });
 }

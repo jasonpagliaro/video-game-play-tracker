@@ -50,6 +50,8 @@ export type QueueCommand = (typeof QUEUE_COMMANDS)[number];
 export type QueueSortPreset = (typeof QUEUE_SORT_PRESETS)[number];
 
 type QueueMoveCommand = Exclude<QueueCommand, "add_to_queue" | "force_next_in_queue" | "remove_from_queue">;
+export type QueueMove = { gameId: string; command: QueueMoveCommand; targetGameId?: string };
+type RankedGame = Pick<QueueCandidate, "id" | "title" | "queueLocked" | "queueRank">;
 
 type Distribution = {
   slots: Record<string, number>;
@@ -309,10 +311,7 @@ export function repairQueueSlotClusters(
   return ranked.sort((a, b) => (a.queueRank ?? Number.MAX_SAFE_INTEGER) - (b.queueRank ?? Number.MAX_SAFE_INTEGER));
 }
 
-export function reorderQueueByCommand(
-  queue: QueueCandidate[],
-  input: { gameId: string; command: QueueMoveCommand; targetGameId?: string },
-) {
+export function reorderQueueByCommand<T extends RankedGame>(queue: T[], input: QueueMove) {
   const ordered = normalizeQueued(queue);
   const movable = ordered.filter((game) => !game.queueLocked);
   const moving = movable.find((game) => game.id === input.gameId);
@@ -505,7 +504,7 @@ function dateAddedTime(value: QueueCandidate["dateAdded"]) {
   return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
 }
 
-function normalizeQueued(queue: QueueCandidate[]) {
+function normalizeQueued<T extends RankedGame>(queue: T[]) {
   return queue
     .filter((game) => game.queueRank != null)
     .sort((a, b) => {

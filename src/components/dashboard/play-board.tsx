@@ -18,6 +18,7 @@ import { DashboardGameSearch } from "./dashboard-game-search";
 import { MoreActions, RowActions, type Controls, type GameDialog } from "./game-controls";
 import { ActionDialog } from "./game-dialog";
 import { GameIdentityBanner } from "./game-identity-banner";
+import { QueueDragHandle } from "./queue-drag-handle";
 
 const tabs = { queue: "Up next", later: "Later", recent: "Recently added" } as const;
 type Tab = keyof typeof tabs;
@@ -40,6 +41,7 @@ export function PlayBoard({ library, sync, queuePage = false }: {
   const searching = !!query.trim();
   const results = searching ? searchDashboardGames(items, query, { limit: items.length }) : lists[tab];
   const visible = results.slice(0, limit);
+  const reorderable = !searching && tab === "queue" && visible.filter((game) => !game.queueLocked).length > 1;
 
   const controls: Controls = {
     busy, full, skipDays: library.skipDays, show: setDialog,
@@ -65,8 +67,13 @@ export function PlayBoard({ library, sync, queuePage = false }: {
             if (value != null) form.set(key, String(value));
           }
           if (isQueueCommand(command)) {
-            if (command === "promote" || command === "demote") {
-              move({ id: game.id, offset: command === "promote" ? -1 : 1 });
+            if (command === "move_before" || command === "move_after") {
+              const target = movable.find((item) => item.id === options.targetGameId);
+              if (!target || target.queueRank == null) return;
+              form.set("expectedTargetRank", String(target.queueRank));
+              move({ gameId: game.id, command, targetGameId: target.id });
+            } else if (command === "promote" || command === "demote" || command === "move_to_top" || command === "move_to_bottom") {
+              move({ gameId: game.id, command });
             }
             form.set("availableOnly", "true");
             await queueCommandFeedbackAction(form);
@@ -150,8 +157,12 @@ export function PlayBoard({ library, sync, queuePage = false }: {
           {visible.length ? (
             <ol className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">
               {visible.map((game) => (
-                <li key={game.id} className="flex flex-col gap-1 px-3 py-2.5 hover:bg-muted/35 sm:flex-row sm:items-center sm:gap-3 sm:px-4">
+                <li key={game.id} value={game.queuePosition ?? undefined}
+                  className="relative flex flex-col gap-1 px-3 py-2.5 hover:bg-muted/35 has-[[data-dragging]]:opacity-50 sm:flex-row sm:items-center sm:gap-3 sm:px-4">
                   <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+                    {reorderable && (game.queueLocked
+                      ? <span aria-hidden="true" className="-ml-2 -mr-1 w-8 shrink-0 sm:-mr-3" />
+                      : <QueueDragHandle game={game} queue={lists.queue} controls={controls} />)}
                     {game.queuePosition != null && (
                       <span aria-label={`Position ${game.queuePosition}`} className="w-6 shrink-0 text-center text-sm text-muted-foreground tabular-nums">
                         {game.queuePosition}

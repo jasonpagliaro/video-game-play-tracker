@@ -27,9 +27,11 @@ const items = [
   game({ id: "Completed", status: "completed" }),
 ];
 const library = buildPlayLibrary(items, defaultSettings(), now);
+const originalHitTest = document.elementFromPoint;
 
 afterEach(() => {
   cleanup();
+  document.elementFromPoint = originalHitTest;
   vi.clearAllMocks();
 });
 
@@ -39,10 +41,59 @@ describe("play lists", () => {
     expect(queue.map((g) => [g.id, g.queuePosition])).toEqual([["First", 1], ["Locked", 2], ["Other", 3]]);
     expect(later.map((g) => g.id)).toEqual(["Parked", "Deferred"]);
     expect(recent.map((g) => g.id)).toEqual(["New"]);
-    const moved = getPlayLists(previewMove(library.items, { id: "First", offset: 1 }));
+    const moved = getPlayLists(previewMove(library.items, { gameId: "First", command: "demote" }));
     expect(moved.queue.map((g) => g.id)).toEqual(["Other", "Locked", "First"]);
     expect(moved.queue[2].queueRank).toBe(1000);
     expect(getPlayLists(buildPlayLibrary(items, defaultSettings(), tomorrow).items).queue[1].id).toBe("Deferred");
+  });
+
+  it("previews a long drop by shifting only the available unlocked rows", () => {
+    const games = buildPlayLibrary([...items, game({ id: "Last", queueRank: 9000 })], defaultSettings(), now).items;
+    const moved = previewMove(games, { gameId: "Last", command: "move_before", targetGameId: "First" });
+    expect(getPlayLists(moved).queue.map((g) => [g.id, g.queuePosition, g.queueRank])).toEqual([
+      ["Last", 1, 9000], ["Locked", 2, 3000], ["First", 3, 1000], ["Other", 4, 4000],
+    ]);
+    expect(getPlayLists(games).queue.map((g) => g.id)).toEqual(["First", "Locked", "Other", "Last"]);
+    expect(getPlayLists(moved).later).toEqual(getPlayLists(games).later);
+  });
+
+  it.each([
+    [false, "First", "Other", "move_after", "1000", "4000"],
+    [true, "Other", "First", "move_before", "4000", "1000"],
+  ] as const)("saves a single guarded drop on queuePage=%s", async (queuePage, from, to, command, rank, targetRank) => {
+    render(<PlayBoard library={library} queuePage={queuePage} />);
+    const grip = screen.getByRole("button", { name: `Drag ${from} to reorder` });
+    expect(screen.queryByRole("button", { name: "Drag Locked to reorder" })).toBeNull();
+    const destination = screen.getByText(to);
+    const pointer = mockDrag(grip, destination);
+    fireEvent.pointerDown(grip, pointer);
+    fireEvent.pointerMove(grip, { ...pointer, clientY: 220 });
+    expect(actions.queueCommandFeedbackAction).not.toHaveBeenCalled();
+    fireEvent.pointerUp(grip, { ...pointer, clientY: 220 });
+    fireEvent.click(grip, { detail: 1 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(actions.queueCommandFeedbackAction).toHaveBeenCalledTimes(1);
+    expect(Object.fromEntries(actions.queueCommandFeedbackAction.mock.calls[0][0])).toMatchObject({
+      gameId: from, command, targetGameId: to, expectedRank: rank, expectedTargetRank: targetRank, availableOnly: "true",
+    });
+    await waitFor(() => expect(grip.getAttribute("aria-disabled")).toBe("false"));
+  });
+
+  it("ignores cancelled gestures and drops on locked, unrelated, or unchanged rows", () => {
+    render(<PlayBoard library={library} />);
+    const grip = screen.getByRole("button", { name: "Drag First to reorder" });
+    for (const mode of ["Escape", "pointercancel", "outside", "First", "Locked"]) {
+      const hit = mode === "outside" ? document.body : screen.getByText(["First", "Locked"].includes(mode) ? mode : "Other");
+      const pointer = mockDrag(grip, hit);
+      fireEvent.pointerDown(grip, pointer);
+      fireEvent.pointerMove(grip, { ...pointer, clientY: 220 });
+      if (mode === "Escape") fireEvent.keyDown(window, { key: mode });
+      if (mode === "pointercancel") fireEvent.pointerCancel(grip, pointer);
+      fireEvent.pointerUp(grip, { ...pointer, clientY: 220 });
+    }
+    expect(actions.queueCommandFeedbackAction).not.toHaveBeenCalled();
+    fireEvent.click(grip);
+    expect(screen.getByRole("spinbutton", { name: "Queue position" })).toBeTruthy();
   });
 
   it("keeps navigation, notes and installation context without a wall of metrics", () => {
@@ -106,6 +157,16 @@ describe("play lists", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(25);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Game 613" } });
     expect(screen.getByText("Game 613")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Drag .* to reorder/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Move Game 613 down" }).hasAttribute("disabled")).toBe(true);
   });
 });
+
+// jsdom has PointerEvent but no layout engine or native pointer capture.
+function mockDrag(grip: HTMLElement, hit: HTMLElement) {
+  grip.setPointerCapture = vi.fn();
+  grip.hasPointerCapture = () => true;
+  grip.releasePointerCapture = vi.fn();
+  document.elementFromPoint = () => hit;
+  return { pointerId: 1, isPrimary: true, button: 0, clientX: 48, clientY: 90 };
+}

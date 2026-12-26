@@ -2,7 +2,7 @@
 
 A personal Steam backlog execution tool built with Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supabase Auth, Supabase Postgres, and Drizzle.
 
-Phase 1 includes Steam library sync, scheduled Steam refresh, CSV import, backlog views, status transitions, active rotation limits, replacement workflow, queue ranking, category-aware queue insertion, settings, and core tests. Achievements sync, check-ins, milestones, drag-and-drop queue, and AI recommendations are intentionally deferred to later phases.
+Phase 1 includes Steam library sync, scheduled Steam refresh, CSV import, backlog views, status transitions, active rotation limits, replacement workflow, queue ranking, drag-and-drop, category-aware queue insertion, settings, and core tests. Achievements sync, check-ins, milestones, and AI recommendations are intentionally deferred to later phases.
 
 ## Setup
 
@@ -75,7 +75,9 @@ Known local environment notes:
 
 Home shows Now playing and the first games in Up next. Press `/` to search the whole library by name or Steam ID. Use Start or Resume to change the tracker and Launch or Install to open Steam. Swap works even with empty slots. The outgoing game keeps its notes and play history and takes the incoming game's queue position, or the first available spot for an unqueued or deferred replacement.
 
-Use the arrows to move a game by one available position. The other actions include a specific position, top, bottom, notes and parking. Skip offers 1, 7 or 30 days plus the configured skip duration. Timed deferrals return automatically when due. Open Later to bring a game back early or revisit parked games. Recently added covers 30 days.
+In Up next on Home or Queue, drag the six-dot grip onto another unlocked row. The preview shows the new position. Hold near the screen edge to scroll, or press Escape to cancel. Click or tap the grip to enter any position. Use the arrow buttons or focus the grip and press Up or Down to move one available spot. Locked and deferred games stay in place.
+
+The other actions include top, bottom, notes and parking. Skip offers 1, 7 or 30 days plus the configured skip duration. Timed deferrals return automatically when due. Open Later to bring a game back early or revisit parked games. Recently added covers 30 days.
 
 ## Routes
 

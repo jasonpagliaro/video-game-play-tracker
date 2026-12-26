@@ -222,10 +222,15 @@ async function runQueueCommandAction(user: Awaited<ReturnType<typeof requireUser
   const gameId = String(formData.get("gameId"));
   const command = String(formData.get("command"));
   if (!isQueueCommand(command)) throw new Error("Invalid queue command.");
+  const targetRank = formData.get("expectedTargetRank");
+  if (targetRank != null && (!Number.isSafeInteger(Number(targetRank)) || Number(targetRank) < 1)) {
+    throw new Error("Invalid destination position.");
+  }
   await applyQueueCommand(user, {
     gameId,
     command,
     targetGameId: String(formData.get("targetGameId") ?? "") || undefined,
+    ...(targetRank != null && { expectedTargetRank: Number(targetRank) }),
     ...(formData.get("availableOnly") === "true" && { availableOnly: true }),
     ...expectedGameState(formData),
   });
