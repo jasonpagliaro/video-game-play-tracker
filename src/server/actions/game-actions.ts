@@ -26,6 +26,8 @@ import {
 import { isQueueCommand, isQueueSortPreset } from "@/lib/backlog/queue";
 import { requireUser } from "@/lib/auth";
 import { boardBatch } from "@/lib/backlog/board-batch";
+import { bedtimeRequest } from "@/lib/backlog/bedtime";
+import { applyBedtimeEdit, fillMissingMacSupport } from "@/lib/db/bedtime";
 import { undoBoardChange } from "@/lib/db/board-undo";
 import {
   addQueuedGameToRotation,
@@ -215,6 +217,11 @@ function expectedGameState(formData: FormData) {
   const active = formData.get("expectedActive");
   const coop = formData.get("expectedCoop");
   const skip = formData.get("expectedSkipUntil");
+  const dependency = formData.get("expectedDependency");
+  const bedtime = formData.get("expectedBedtimeRank");
+  const skipCount = formData.get("expectedSkipCount");
+  if (bedtime != null && (!Number.isSafeInteger(Number(bedtime)) || Number(bedtime) < 1)) throw new Error("Invalid Bedtime position.");
+  if (skipCount != null && !Number.isSafeInteger(Number(skipCount))) throw new Error("Invalid skip count.");
   if (coop != null && coop !== "true" && coop !== "false") throw new Error("Invalid co-op state.");
   if (skip && !Number.isSafeInteger(Number(skip))) throw new Error("Invalid deferral date.");
   const status = formData.get("expectedStatus");
@@ -226,6 +233,9 @@ function expectedGameState(formData: FormData) {
     ...(active != null && { expectedActive: active === "true" }),
     ...(coop != null && { expectedCoop: coop === "true" }),
     ...(skip != null && { expectedSkipUntil: skip === "" ? null : Number(skip) }),
+    ...(dependency != null && { expectedDependency: String(dependency) || null }),
+    ...(bedtime != null && { expectedBedtimeRank: Number(bedtime) }),
+    ...(skipCount != null && { expectedSkipCount: Number(skipCount) }),
     ...(status != null && { expectedStatus: status }),
   };
 }
@@ -251,6 +261,9 @@ async function runQueueCommandAction(user: Awaited<ReturnType<typeof requireUser
 }
 
 const rotationFeedback: Record<RotationCommand, string> = {
+  weekend: "Deferred until next Saturday.",
+  after_game: "Deferred until the chosen game is completed.",
+  clear_skips: "Cleared the skip count. Queue position unchanged.",
   play_coop: "Added to co-op.",
   leave_coop: "Removed from co-op.",
   reviewed: "Removed from the inbox.",
@@ -283,6 +296,8 @@ export async function rotationCommandFeedbackAction(formData: FormData) {
     }
     const token = await applyRotationCommand(user, {
       gameId, command, replacementGameId, days, ...expectedGameState(formData),
+      ...(command === "weekend" && { timeZone: String(formData.get("timeZone") ?? "").slice(0, 80) }),
+      ...(command === "after_game" && { prerequisiteId: String(formData.get("prerequisiteId") ?? "") }),
       ...(targetGameId && { targetGameId, expectedTargetRank }),
     });
     revalidateApp(gameId);
@@ -303,6 +318,29 @@ export async function queueCommandFeedbackAction(formData: FormData) {
   } catch (error) {
     await setActionFeedback("error", errorMessage(error));
   }
+}
+
+export async function bedtimeAction(input: unknown) {
+  const user = await requireUser();
+  try {
+    const parsed = bedtimeRequest.safeParse(input);
+    if (!parsed.success) throw new Error("Check your Bedtime selection and try again.");
+    const token = await applyBedtimeEdit(user, parsed.data);
+    const { command, tried, gameId } = parsed.data;
+    const message = command === "add" ? "Added to Bedtime." : command === "remove" ? "Removed from Bedtime."
+      : command === "tried" ? (tried ? "Marked as tried." : "Marked as untried.")
+      : command === "impression" ? "Impression saved." : "Bedtime order updated.";
+    revalidateApp(gameId);
+    await setActionFeedback("success", message, token);
+    return { ok: true as const };
+  } catch (error) {
+    return { ok: false as const, message: errorMessage(error) };
+  }
+}
+
+export async function checkMacSupportAction() {
+  const user = await requireUser();
+  return fillMissingMacSupport(user);
 }
 
 export async function boardBatchAction(input: unknown) {

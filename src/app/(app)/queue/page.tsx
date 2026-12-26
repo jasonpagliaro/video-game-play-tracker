@@ -12,8 +12,9 @@ import { getGames, getSettings } from "@/lib/db/repository";
 export default async function QueuePage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const user = await requireUser();
   const [settings, games] = await Promise.all([getSettings(user), getGames(user)]);
-  if ((await searchParams).view !== "table") {
-    return <PlayBoard library={buildPlayLibrary(games, settings)} queuePage />;
+  const { view } = await searchParams;
+  if (view !== "table") {
+    return <PlayBoard library={buildPlayLibrary(games, settings)} queuePage bedtime={view === "bedtime"} />;
   }
   const queued = games.filter((game) => game.queueRank != null).sort((a, b) => (a.queueRank ?? 0) - (b.queueRank ?? 0));
   return (

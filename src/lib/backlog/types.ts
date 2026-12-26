@@ -67,6 +67,12 @@ export type Game = {
   backlogSlot: BacklogSlot;
   priorityScore: number;
   queueRank: number | null;
+  bedtimeRank?: number | null;
+  bedtimeTried?: boolean;
+  bedtimeImpression?: string | null;
+  macSupported?: boolean | null;
+  playedOnMac?: boolean;
+  deferUntilGameId?: string | null;
   queueLocked: boolean;
   rotationSkipCount: number;
   rotationSkipUntil: Date | null;
@@ -120,6 +126,12 @@ export type GameSummary = Pick<
   | "completionType"
   | "priorityScore"
   | "queueRank"
+  | "bedtimeRank"
+  | "bedtimeTried"
+  | "bedtimeImpression"
+  | "macSupported"
+  | "playedOnMac"
+  | "deferUntilGameId"
   | "queueLocked"
   | "rotationSkipCount"
   | "rotationSkipUntil"

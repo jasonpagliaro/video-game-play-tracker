@@ -14,3 +14,4 @@ Decision records capture durable choices that future sessions should not re-liti
 
 - `0001-adopt-project-continuity-system.md`: Adopt Project Continuity System MVP plus self-improvement.
 - `0002-play-board.md`: Keep solo and co-op rotations separate and board edits reversible.
+- `0003-bedtime-and-deferrals.md` covers independent Bedtime ranks and conditional return to the main queue.

@@ -10,6 +10,7 @@ export const boardBatch = z.object({
     rank: z.number().int().nullable(),
     locked: z.boolean(),
     skipUntil: z.number().int().nullable(),
+    deferUntilGameId: z.uuid().nullable().optional(),
   })).min(1).max(100),
 });
 

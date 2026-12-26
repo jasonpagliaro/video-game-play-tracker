@@ -9,6 +9,7 @@ export type SteamStoreMetadata = {
   steamReviewCount?: number | null;
   steamReviewSummary?: string | null;
   steamDeckCompatibilityCategory?: SteamDeckCompatibilityCategory | null;
+  macSupported?: boolean | null;
   raw: Record<string, unknown>;
 };
 
@@ -42,6 +43,20 @@ function names(ids: number[], labels?: ReadonlyMap<number, string>) {
 
 function unique(values: string[]) {
   return values.length ? [...new Set(values)] : null;
+}
+
+// A Store listing describes advertised platforms. Neither historical Mac
+// playtime nor a Windows install tells us what Steam currently offers on Mac.
+export function readSteamMacSupport(store: unknown): boolean | null {
+  if (!isRecord(store)) return null;
+  if (typeof store.macSupported === "boolean") return store.macSupported;
+  const platforms = store.platforms;
+  if (!isRecord(platforms)) return null;
+  if (typeof platforms.mac === "boolean") return platforms.mac;
+  // Browse omits false OS flags. Only infer "not listed" when another
+  // desktop platform is explicit. A Deck-only payload is inconclusive.
+  if (!("mac" in platforms) && (platforms.windows === true || platforms.steamos_linux === true)) return false;
+  return null;
 }
 
 export function normalizeSteamStoreAppMetadata(raw: unknown, labels?: SteamStoreLabels): SteamStoreMetadata | null {
@@ -79,8 +94,9 @@ export function normalizeSteamStoreAppMetadata(raw: unknown, labels?: SteamStore
     ? summary.review_score_label.trim() || null : null;
   const steamDeckCompatibilityCategory = isRecord(raw.platforms)
     ? normalizeSteamDeckCompatibilityCategory(raw.platforms.steam_deck_compat_category) : null;
+  const macSupported = readSteamMacSupport(raw);
 
-  if (!genres && !tags && releaseYear == null && steamReviewScore == null &&
+  if (!genres && !tags && releaseYear == null && steamReviewScore == null && macSupported == null &&
     (!steamDeckCompatibilityCategory || steamDeckCompatibilityCategory === "unknown")) return null;
 
   return {
@@ -92,9 +108,10 @@ export function normalizeSteamStoreAppMetadata(raw: unknown, labels?: SteamStore
     steamReviewCount,
     steamReviewSummary,
     steamDeckCompatibilityCategory,
+    macSupported,
     raw: labels ? {
       source: "steam_store_browse", appid: raw.appid, genreSource, tagIds, categoryIds, steamReleaseDate,
-      steamReviewCount, steamReviewScore, steamReviewSummary, steamDeckCompatibilityCategory,
+      steamReviewCount, steamReviewScore, steamReviewSummary, steamDeckCompatibilityCategory, macSupported,
     } : raw,
   };
 }

@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseSteamIdentifier } from "@/lib/steam/identifier";
 import { buildSteamLibraryPreview, normalizeSteamOwnedGame } from "@/lib/steam/library";
 import { fetchSteamLibraryPreview, fetchSteamStoreMetadataForAppIds, selectEnrichmentIds } from "@/lib/steam/client";
-import { normalizeSteamStoreAppMetadata } from "@/lib/steam/metadata";
+import { normalizeSteamStoreAppMetadata, readSteamMacSupport } from "@/lib/steam/metadata";
+import { fetchMacPlatforms, MAC_LOOKUP_LIMIT } from "@/lib/steam/store-browse";
 
 const steamid64 = "76561197960287930";
 
@@ -81,6 +82,8 @@ describe("Steam library normalization", () => {
     expect(result.normalized.title).toBe("Half-Life 2");
     expect(result.normalized.playtimeMinutes).toBe(123);
     expect(result.normalized.playtimeWindowsMinutes).toBe(120);
+    expect(result.normalized.playtimeMacMinutes).toBe(2);
+    expect(result.normalized.macSupported).toBeNull();
     expect(result.normalized.lastPlayed?.toISOString()).toBe("2023-11-14T22:13:20.000Z");
     expect(result.normalized.rawImportMetadata.source).toBe("steam_library");
   });
@@ -242,6 +245,61 @@ describe("Steam library normalization", () => {
 });
 
 describe("Steam Store metadata", () => {
+  it.each([true, false])("carries explicit Mac support (%s) through Store Browse, compact evidence and ownership", (mac) => {
+    const store = { appid: 1, platforms: { mac } };
+    const metadata = normalizeSteamStoreAppMetadata(store, { categories: new Map(), tags: new Map() });
+    expect(metadata?.macSupported).toBe(mac);
+    expect(readSteamMacSupport(metadata?.raw)).toBe(mac);
+    expect(readSteamMacSupport(store)).toBe(mac);
+    const owned = normalizeSteamOwnedGame({ appid: 1, name: "Test" }, steamid64, metadata!);
+    expect(owned).toMatchObject({ valid: true, normalized: { macSupported: mac } });
+  });
+
+  it("preserves unknown Mac status on missing or malformed evidence, even with a Deck rating", () => {
+    for (const platforms of [null, {}, { mac: "false", windows: true }, { mac: 1 }, { steam_deck_compat_category: 3 }]) {
+      const metadata = normalizeSteamStoreAppMetadata({ genres: [{ description: "RPG" }], platforms });
+      expect(metadata?.macSupported).toBeNull();
+    }
+  });
+
+  it("uses explicit platform listings from requested, visible, successful apps only", async () => {
+    const item = (appid: number) => ({ appid, id: appid, item_type: 0, success: 1, platforms: { windows: true } });
+    const request = vi.fn(async (url: URL) => {
+      expect(url.hostname).toBe("api.steampowered.com");
+      expect([...url.searchParams.keys()]).toEqual(["input_json"]);
+      const input = JSON.parse(url.searchParams.get("input_json")!);
+      expect(input.ids).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(appid => ({ appid })));
+      expect(input.data_request).toEqual({ include_platforms: true });
+      return Response.json({ response: { store_items: [
+        { ...item(1), platforms: { windows: true, mac: true } }, item(2),
+        { ...item(3), platforms: { steamos_linux: true } }, { ...item(4), success: 15 },
+        { ...item(5), visible: false }, { ...item(6), id: 9 }, { ...item(7), item_type: 1 },
+        { ...item(8), platforms: {} }, item(9),
+      ] } });
+    });
+    vi.stubGlobal("fetch", request);
+    const result = await fetchMacPlatforms([1, 2, 3, 4, 5, 6, 7, 8, 1, 0, -1, NaN, 2.1]);
+    expect(result).toEqual(new Map([[1, true], [2, false], [3, false]]));
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("caps the work in a platform request and stops on the first provider error", async () => {
+    const ids = Array.from({ length: MAC_LOOKUP_LIMIT + 50 }, (_, index) => index + 1);
+    const request = vi.fn(async (url: URL) => {
+      const input = JSON.parse(url.searchParams.get("input_json")!);
+      return Response.json({ response: { store_items: input.ids.map(({ appid }: { appid: number }) =>
+        ({ appid, success: 1, platforms: { mac: true } })) } });
+    });
+    vi.stubGlobal("fetch", request);
+    expect((await fetchMacPlatforms(ids)).size).toBe(MAC_LOOKUP_LIMIT);
+    expect(request).toHaveBeenCalledTimes(MAC_LOOKUP_LIMIT / 32);
+    request.mockClear().mockResolvedValueOnce(Response.json({ response: {
+      store_items: [{ appid: 1, success: 1, platforms: { mac: false } }],
+    } })).mockResolvedValueOnce(new Response(null, { status: 429 }));
+    expect(await fetchMacPlatforms(ids)).toEqual(new Map([[1, false]]));
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it("bounds optional lookups and prioritizes new titles even at the end of a large library", () => {
     const oldIds = Array.from({ length: 5000 }, (_, i) => i + 1);
     const ids = [...oldIds, 5001, 5001, 5002, -1, NaN];

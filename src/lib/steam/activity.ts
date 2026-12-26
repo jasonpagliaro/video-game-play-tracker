@@ -15,6 +15,7 @@ type PreviousSteamGame = {
   coopRotation: boolean;
   parkedForLater: boolean;
   rotationSkipUntil: Date | null;
+  deferUntilGameId?: string | null;
 };
 
 // Compare consecutive Steam observations. A CSV, a different account, or a first
@@ -26,7 +27,7 @@ export function hasFreshSteamActivity(
 ) {
   if (!previous?.lastSeenInSyncAt || previous.syncState !== "synced" ||
     previous.steamid64Owner !== incoming.steamid64Owner ||
-    previous.currentRotation || previous.coopRotation || previous.parkedForLater ||
+    previous.currentRotation || previous.coopRotation || previous.parkedForLater || previous.deferUntilGameId ||
     (previous.rotationSkipUntil && previous.rotationSkipUntil > now) ||
     !["installed", "not_started", "in_progress"].includes(previous.status)) return false;
 

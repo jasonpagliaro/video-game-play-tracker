@@ -20,6 +20,7 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
     game.queueRank != null && isQueueEligible(game) && !isRotationSkipActive(game, now),
   ).sort((a, b) => a.queueRank! - b.queueRank!);
   const positions = new Map(available.map((game, index) => [game.id, index + 1]));
+  const titles = new Map(games.map(game => [game.id, game.title]));
   const items = games.map((game) => {
     const { id, title, steamAppId, status, currentRotation, backlogSlot, completionType, installed,
       queueLocked, queueRank, rotationSkipUntil, reassessAfter, dateAdded, lastPlayed, playtimeMinutes } = game;
@@ -35,7 +36,8 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
     const lastSession = elapsed == null ? null : elapsed <= 0 ? "Today" : elapsed === 1 ? "Yesterday"
       : elapsed < 31 ? elapsed + " days ago" : shortDate(lastPlayed!, now);
     const category = backlogSlot === "experimental" ? null : SLOT_LABELS[backlogSlot].split(" / ")[0];
-    const later = snoozed && rotationSkipUntil ? "Back " + shortDate(rotationSkipUntil, now) :
+    const later = snoozed && game.deferUntilGameId ? "After " + (titles.get(game.deferUntilGameId) ?? "another game") :
+      snoozed && rotationSkipUntil ? "Back " + shortDate(rotationSkipUntil, now) :
       parked && reassessAfter ? reassessAfter <= now ? "Ready to revisit" : "Review " + shortDate(reassessAfter, now)
       : parked ? "Parked" : null;
 
@@ -45,6 +47,13 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
     return {
       id, title, steamAppId, status, currentRotation, backlogSlot, completionType, installed,
       coopRotation, resumeNote, skipUntil,
+      deferUntilGameId: game.deferUntilGameId ?? null,
+      skipCount: game.rotationSkipCount,
+      bedtimeRank: game.bedtimeRank ?? null,
+      bedtimeTried: game.bedtimeTried ?? false,
+      bedtimeImpression: game.bedtimeImpression ?? null,
+      macSupported: game.macSupported ?? null,
+      playedOnMac: game.playedOnMac ?? false,
       supportsCoop: game.supportsCoop ?? false,
       deck: game.steamDeckCompatibilityCategory ?? "unknown",
       finishHours,
@@ -83,7 +92,9 @@ export function getPlayLists(items: PlayGame[]) {
   const coop = items.filter((g) => g.coopRotation).sort((a, b) => b.lastPlayed - a.lastPlayed);
   const inbox = items.filter((g) => g.inboxPending || g.activityPending)
     .sort((a, b) => Number(b.activityPending) - Number(a.activityPending) || (b.added ?? b.lastPlayed) - (a.added ?? a.lastPlayed));
-  return { active, coop, queue, movable, later, recent, inbox };
+  const review = items.filter(g => g.playable && g.queueRank != null && g.skipCount >= 2)
+    .sort((a, b) => a.queueRank! - b.queueRank!);
+  return { active, coop, queue, movable, later, recent, inbox, review };
 }
 
 // Use the same ordering rules as the server, but keep the last confirmed

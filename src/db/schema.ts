@@ -134,6 +134,12 @@ export const games = pgTable(
     backlogSlot: backlogSlotEnum("backlog_slot").notNull().default("experimental"),
     priorityScore: integer("priority_score").notNull().default(50),
     queueRank: integer("queue_rank"),
+    bedtimeRank: integer("bedtime_rank"),
+    bedtimeTried: boolean("bedtime_tried").notNull().default(false),
+    bedtimeImpression: text("bedtime_impression"),
+    macSupported: boolean("mac_supported"),
+    macCheckedAt: timestamp("mac_checked_at", { withTimezone: true }),
+    deferUntilGameId: uuid("defer_until_game_id"),
     queueLocked: boolean("queue_locked").notNull().default(false),
     rotationSkipCount: integer("rotation_skip_count").notNull().default(0),
     rotationSkipUntil: timestamp("rotation_skip_until", { withTimezone: true }),
@@ -167,6 +173,16 @@ export const games = pgTable(
     index("games_user_status_idx").on(table.userId, table.status),
     index("games_user_rotation_idx").on(table.userId, table.currentRotation),
     index("games_user_queue_idx").on(table.userId, table.queueRank),
+    uniqueIndex("games_user_bedtime_rank_uq").on(table.userId, table.bedtimeRank)
+      .where(sql`${table.bedtimeRank} is not null`),
+    index("games_user_dependency_idx").on(table.userId, table.deferUntilGameId)
+      .where(sql`${table.deferUntilGameId} is not null`),
+    check("games_bedtime_rank_positive", sql`${table.bedtimeRank} > 0`),
+    check("games_bedtime_note_length", sql`length(${table.bedtimeImpression}) <= 280`),
+    check("games_one_deferral", sql`${table.deferUntilGameId} is null or
+      (${table.deferUntilGameId} <> ${table.id} and ${table.rotationSkipUntil} is null)`),
+    // Migration 0007 also enforces the same-owner self-reference, with
+    // column-specific ON DELETE SET NULL (not expressible in Drizzle).
     index("games_user_reassess_idx").on(table.userId, table.reassessAfter),
     uniqueIndex("games_user_steam_app_id_uq")
       .on(table.userId, table.steamAppId)

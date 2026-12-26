@@ -44,6 +44,13 @@ describe("new Steam play outside the rotation", () => {
     expect(hasFreshSteamActivity(olderCheck, played, now)).toBe(true);
   });
 
+  it("suppresses both timestamp and minute prompts while a game is waiting on another title", () => {
+    const waiting = { ...previous, deferUntilGameId: "another-game" };
+    expect(hasFreshSteamActivity(waiting, played, now)).toBe(false);
+    expect(hasFreshSteamActivity(waiting, { ...played, lastPlayed: null, playtimeMinutes: 120 }, now)).toBe(false);
+    expect(hasFreshSteamActivity({ ...waiting, deferUntilGameId: null }, played, now)).toBe(true);
+  });
+
   it("respects both rotations, deliberate skips, deferrals, exclusions and final statuses", () => {
     for (const patch of [
       { currentRotation: true }, { coopRotation: true }, { parkedForLater: true },

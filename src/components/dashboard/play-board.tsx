@@ -1,11 +1,13 @@
 "use client";
 
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeftRight, ArrowRight, Bookmark, Download, LoaderCircle, Play, Plus, Table2, Users, ChevronDown } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Bookmark, Download, LoaderCircle, Play, Plus, Table2, Users, ChevronDown, Moon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import type { BedtimeEdit } from "@/lib/backlog/bedtime";
 import { searchDashboardGames } from "@/lib/backlog/dashboard-search";
 import { getPlayLists, previewMove, type PlayGame, type PlayLibrary } from "@/lib/backlog/play-library";
 import { matchesPlayFilters, type PlayFilters } from "@/lib/backlog/play-filters";
@@ -13,7 +15,7 @@ import { isQueueCommand } from "@/lib/backlog/queue";
 import { getSteamInstallUrl, getSteamLaunchUrl } from "@/lib/steam/assets";
 import { cn } from "@/lib/utils";
 import {
-  autoSaveGameFieldAction, boardBatchAction, queueCommandFeedbackAction, rotationCommandFeedbackAction,
+  autoSaveGameFieldAction, bedtimeAction, boardBatchAction, queueCommandFeedbackAction, rotationCommandFeedbackAction,
 } from "@/server/actions/game-actions";
 import { DashboardGameSearch } from "./dashboard-game-search";
 import { AppliedFilters, FilterMenu, usePlayFilters } from "./play-filters";
@@ -23,13 +25,15 @@ import { GameIdentityBanner } from "./game-identity-banner";
 import { QueueDragHandle } from "./queue-drag-handle";
 import { QueueCheck, QueueToolbar, useQueueSelection } from "./queue-selection";
 
-const tabs = { queue: "Up next", later: "Later", recent: "Recently added", inbox: "Inbox" } as const;
+const BedtimeQueue = dynamic(() => import("./bedtime-queue").then(mod => mod.BedtimeView));
+const tabs = { queue: "Up next", later: "Later", recent: "Recently added", inbox: "Inbox", review: "Review skips" } as const;
 type Tab = keyof typeof tabs;
 
-export function PlayBoard({ library, sync, queuePage = false }: {
+export function PlayBoard({ library, sync, queuePage = false, bedtime = false }: {
   library: PlayLibrary;
   sync?: ReactNode;
   queuePage?: boolean;
+  bedtime?: boolean;
 }) {
   const [items, move] = useOptimistic(library.items, previewMove);
   const [busy, startTransition] = useTransition();
@@ -52,8 +56,30 @@ export function PlayBoard({ library, sync, queuePage = false }: {
   const reorderable = !filtered && !searching && tab === "queue" &&
     (!queuePage || visible.filter((game) => !game.queueLocked).length > 1);
 
+  function onBedtime(edit: BedtimeEdit): Promise<boolean> {
+    const game = items.find(g => g.id === edit.gameId);
+    if (busy || !game) return Promise.resolve(false);
+    const target = edit.targetGameId && items.find(g => g.id === edit.targetGameId);
+    return new Promise(resolve => startTransition(async () => {
+      try {
+        const result = await bedtimeAction({
+          ...edit, expectedRank: game.bedtimeRank,
+          ...(target && { expectedTargetRank: target.bedtimeRank }),
+          ...(edit.command === "tried" && { previousTried: game.bedtimeTried }),
+          ...(edit.command === "impression" && { previousImpression: game.bedtimeImpression }),
+        });
+        if (!result.ok) toast.error(result.message);
+        resolve(result.ok);
+      } catch {
+        toast.error("Couldn't confirm the Bedtime change. Refresh and try again.");
+        resolve(false);
+      }
+    }));
+  }
+
   const controls: Controls = {
-    busy, full, filtered, skipDays: library.skipDays, show: setDialog,
+    busy, full, filtered: filtered || tab === "review", skipDays: library.skipDays, show: setDialog,
+    addBedtime: game => void onBedtime({ gameId: game.id, command: "add" }),
     first: movable[0]?.id, last: movable.at(-1)?.id,
     bulk(games, command, days) {
       if (busy) return;
@@ -62,6 +88,7 @@ export function PlayBoard({ library, sync, queuePage = false }: {
           await boardBatchAction({
             command, days, selected: games.map((g) => ({
               id: g.id, rank: g.queueRank, status: g.status, locked: g.queueLocked, skipUntil: g.skipUntil,
+              ...(g.deferUntilGameId && { deferUntilGameId: g.deferUntilGameId }),
             })),
           });
         } catch {
@@ -89,6 +116,10 @@ export function PlayBoard({ library, sync, queuePage = false }: {
           form.set("expectedActive", String(game.currentRotation));
           form.set("expectedCoop", String(game.coopRotation));
           form.set("expectedSkipUntil", game.skipUntil?.toString() ?? "");
+          form.set("expectedDependency", game.deferUntilGameId ?? "");
+          form.set("expectedSkipCount", String(game.skipCount));
+          if (bedtime) form.set("expectedBedtimeRank", String(game.bedtimeRank));
+          if (command === "weekend") form.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
           for (const [key, value] of Object.entries(options)) {
             if (value != null) form.set(key, String(value));
           }
@@ -115,19 +146,29 @@ export function PlayBoard({ library, sync, queuePage = false }: {
     },
   };
 
-  const selection = useQueueSelection(!searching && (tab === "queue" || tab === "later") ? tab : null, visible, controls);
+  const selection = useQueueSelection(!bedtime && !searching && (tab === "queue" || tab === "later") ? tab : null, visible, controls);
   function changeFilters(next: PlayFilters) {
     selection.close();
     setLimit(searching ? 25 : pageSize);
     update(next);
   }
+  const actionDialog = dialog && <ActionDialog dialog={dialog} close={() => setDialog(null)} controls={controls} items={items} lists={lists} />;
+  if (bedtime) return (
+    <>
+      <BedtimeQueue library={library} controls={controls} onBedtime={onBedtime} />
+      {actionDialog}
+    </>
+  );
   return (
     <div data-play-board className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-6 px-4 py-4 sm:gap-8 sm:px-7 sm:py-6 xl:px-10 xl:py-8">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {items.length > 0 && <DashboardGameSearch count={items.length} query={query}
           onSearch={(value) => { setQuery(value); setLimit(value.trim() ? 25 : pageSize); }} />}
         {sync}
-        {queuePage && <Button asChild variant="outline"><Link href="/queue?view=table"><Table2 />Sort &amp; bulk edit</Link></Button>}
+        {queuePage && <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline"><Link href="/queue?view=bedtime"><Moon />Bedtime</Link></Button>
+          <Button asChild variant="ghost"><Link href="/queue?view=table"><Table2 />Sort &amp; bulk edit</Link></Button>
+        </div>}
       </header>
 
       {queuePage && <h1 className="sr-only">Queue</h1>}
@@ -183,7 +224,8 @@ export function PlayBoard({ library, sync, queuePage = false }: {
               <h2 className="text-lg font-semibold" aria-live="polite">{results.length} {results.length === 1 ? "result" : "results"}</h2>
             ) : (
               <div className="mr-auto flex flex-wrap items-center gap-x-3 sm:gap-x-6" role="group" aria-label="Choose list">
-                {(Object.keys(tabs) as Tab[]).filter((key) => key !== "inbox" || lists.inbox.length || tab === "inbox").map((key) => (
+                {(Object.keys(tabs) as Tab[]).filter(key => key === "review" ? queuePage && (lists.review.length || tab === key)
+                  : key !== "inbox" || lists.inbox.length || tab === "inbox").map((key) => (
                   <button key={key} type="button" aria-pressed={tab === key}
                     onClick={() => { setTab(key); setLimit(pageSize); }}
                     className={cn("flex items-center gap-1.5 border-b-2 py-2 text-sm transition-colors sm:gap-2 sm:text-base",
@@ -209,6 +251,9 @@ export function PlayBoard({ library, sync, queuePage = false }: {
           </div>
           {filtered && <AppliedFilters filters={filters} chips={chips} onChange={changeFilters} />}
           {selection.active && <QueueToolbar selection={selection} />}
+          {!searching && tab === "review" && lists.review.length > 0 && (
+            <p className="mb-3 text-sm text-muted-foreground">Skipped at least twice. Clearing the count leaves the queue order and any deferral in place.</p>
+          )}
           {!searching && tab === "inbox" && lists.inbox.length > 0 && (
             <p className="mb-3 text-sm text-muted-foreground">New games and recent Steam activity. Keep or dismiss to leave a game where it is.</p>
           )}
@@ -239,6 +284,7 @@ export function PlayBoard({ library, sync, queuePage = false }: {
                               {[
                                 !searching && tab === "recent" ? game.addedLabel : null,
                                 !searching && tab === "inbox" ? game.activityPending ? "Played on Steam" : "New game" : null,
+                                !searching && tab === "review" ? game.skipCount + " skips" : null,
                                 game.queuePosition == null ? game.state : null,
                                 game.installed && !filters.installed ? "Installed" : null,
                                 filters.hours && game.finishHours ? `~${game.finishHours}h total` : null,
@@ -250,6 +296,9 @@ export function PlayBoard({ library, sync, queuePage = false }: {
                           </span>
                         </Link>
                       </div>
+                      {!searching && tab === "review" && (
+                        <Button disabled={busy} variant="ghost" size="sm" onClick={() => controls.run(game, "clear_skips")}>Clear skip count</Button>
+                      )}
                       <RowActions game={game} controls={controls} inbox={!searching && tab === "inbox"} />
                     </>
                   )}
@@ -263,7 +312,7 @@ export function PlayBoard({ library, sync, queuePage = false }: {
                 filtered ? (searching ? "No games match both your search and filters." : "No games in this list match your filters.") :
                 searching ? "No matching games. Try another title or Steam ID." :
                 tab === "queue" ? "Nothing queued. Search the library above to add a game." :
-                tab === "inbox" ? "You're all caught up." :
+                tab === "inbox" || tab === "review" ? "You're all caught up." :
                 tab === "later" ? "Games you skip, defer or park will show up here." : "No recent additions."}
             </div>
           )}
@@ -275,7 +324,7 @@ export function PlayBoard({ library, sync, queuePage = false }: {
           )}
         </section>
       )}
-      {dialog && <ActionDialog dialog={dialog} close={() => setDialog(null)} controls={controls} items={items} lists={lists} />}
+      {actionDialog}
     </div>
   );
 }

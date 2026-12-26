@@ -63,6 +63,7 @@ export type TransitionPatch = {
   dnfReason?: string | null;
   rotationSkipCount?: number;
   rotationSkipUntil?: Date | null;
+  deferUntilGameId?: string | null;
   rotationLastSkippedAt?: Date | null;
   parkedForLater?: boolean;
   reassessAfter?: Date | null;
@@ -156,6 +157,7 @@ export function transitionGameStatus(input: StatusTransitionInput): TransitionPa
 function clearRotationPlanning(patch: TransitionPatch) {
   patch.rotationSkipCount = 0;
   patch.rotationSkipUntil = null;
+  patch.deferUntilGameId = null;
   patch.rotationLastSkippedAt = null;
   patch.parkedForLater = false;
   patch.reassessAfter = null;

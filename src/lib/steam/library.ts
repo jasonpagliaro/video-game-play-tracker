@@ -26,6 +26,7 @@ export type SteamLibraryGame = {
   releaseYear: number | null;
   genres: string[] | null;
   tags: string[] | null;
+  macSupported?: boolean | null;
   steamDeckCompatibilityCategory: DeckPlayabilityData["steamDeckCompatibilityCategory"];
   steamDeckCompatibilityItems: DeckPlayabilityData["steamDeckCompatibilityItems"];
   protondbTier: string | null;
@@ -173,6 +174,7 @@ export function normalizeSteamOwnedGame(
       releaseYear,
       genres,
       tags,
+      macSupported: metadata?.macSupported ?? null,
       steamDeckCompatibilityCategory: deck.steamDeckCompatibilityCategory,
       steamDeckCompatibilityItems: deck.steamDeckCompatibilityItems,
       protondbTier: deck.protondbTier,

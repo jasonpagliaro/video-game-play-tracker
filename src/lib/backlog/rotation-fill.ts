@@ -21,6 +21,7 @@ export type RotationFillGame = Pick<
   | "syncState"
   | "rotationSkipCount"
   | "rotationSkipUntil"
+  | "deferUntilGameId"
   | "parkedForLater"
   | "reassessAfter"
 >;
@@ -38,6 +39,7 @@ export type RotationGamePatch = {
   queueLocked?: boolean;
   rotationSkipCount?: number;
   rotationSkipUntil?: Date | null;
+  deferUntilGameId?: string | null;
   rotationLastSkippedAt?: Date | null;
   parkedForLater?: boolean;
   reassessAfter?: Date | null;
@@ -92,11 +94,11 @@ export function isRotationFillCandidate(game: RotationFillGame, now: Date = new 
 }
 
 export function isRotationSkipActive(
-  game: Pick<RotationFillGame, "rotationSkipUntil">,
+  game: Pick<RotationFillGame, "rotationSkipUntil" | "deferUntilGameId">,
   now: Date = new Date(),
 ) {
   const skipUntil = dateTime(game.rotationSkipUntil);
-  return skipUntil != null && skipUntil > now.getTime();
+  return !!game.deferUntilGameId || (skipUntil != null && skipUntil > now.getTime());
 }
 
 export function requiresRotationDecision(
@@ -136,6 +138,7 @@ export function buildAddToRotationPatch(): RotationGamePatch {
     queueLocked: false,
     rotationSkipCount: 0,
     rotationSkipUntil: null,
+    deferUntilGameId: null,
     rotationLastSkippedAt: null,
     parkedForLater: false,
     reassessAfter: null,
@@ -153,6 +156,7 @@ export function buildParkForLaterPatch(
     queueLocked: false,
     rotationSkipCount: 0,
     rotationSkipUntil: null,
+    deferUntilGameId: null,
     rotationLastSkippedAt: null,
     parkedForLater: true,
     reassessAfter: addDays(now, settings.parkedReassessmentDays),
@@ -167,6 +171,7 @@ export function buildReturnFromParkedPatch(previousStatus?: GameStatus | null, i
     queueLocked: false,
     rotationSkipCount: 0,
     rotationSkipUntil: null,
+    deferUntilGameId: null,
     rotationLastSkippedAt: null,
     parkedForLater: false,
     reassessAfter: null,
@@ -188,6 +193,7 @@ export function buildWontCompletePatch(): RotationGamePatch {
     queueLocked: false,
     rotationSkipCount: 0,
     rotationSkipUntil: null,
+    deferUntilGameId: null,
     rotationLastSkippedAt: null,
     parkedForLater: false,
     reassessAfter: null,

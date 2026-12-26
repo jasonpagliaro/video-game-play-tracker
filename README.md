@@ -29,7 +29,7 @@ Use `npm install` only when intentionally changing dependencies. If the local in
    - `APP_ALLOWED_EMAILS`
    - `STEAM_API_KEY`
    - `CRON_SECRET`
-4. Apply the SQL files in `src/db/migrations` in numeric order through Supabase SQL editor, including `0005_play_board.sql` and `0006_steam_enrichment.sql` before deploying this version.
+4. Apply the SQL files in `src/db/migrations` in numeric order through `0007_bedtime_and_deferrals.sql` in the Supabase SQL editor before deploying this version.
 5. Run the app:
 
 ```bash
@@ -88,6 +88,20 @@ On Home, drag a queued game onto a playing card to swap, or onto Add game to sta
 Use **Undo** within 15 seconds of a board change. Only the latest saved change is reversible. The tracker checks the affected fields before restoring them. General notes, resume notes and Steam progress stay intact.
 
 Use **Add co-op** or the two-person button to maintain a separate co-op rotation. The solo cap still applies to solo games. Each game can be in one rotation at a time. Use **Where I left off** in a game's menu to save a short reminder for the next session.
+
+### Defer a game
+
+Open **Skip** on a queued game or **Defer** in a playing game's menu. **Next weekend** means the next Saturday at local midnight, including a full week if today is Saturday. **After I finish** lets you choose another unfinished game. Marking it completed releases the waiting game at its reserved rank. Done for now, parking and Steam activity do not count as completion. In **Later**, change the deferral or choose **Back to queue** to return early.
+
+**Review skips** appears on Queue when a queued game has been skipped at least twice. Clear the skip count to give it a fresh start without changing its rank or wait condition. Short deferrals do not spend the regular skip budget.
+
+### Try games on a MacBook
+
+Go to **Queue → Bedtime** or choose **Add to Bedtime** in a game's menu. Search the library by name or Steam ID. **Mac listed** uses Steam's platform information. Older releases may still be incompatible with your Mac. Past Mac play is shown separately. You can add any title, even if its listing is unknown.
+
+Use the grip, arrow buttons or position picker to arrange Bedtime. Launch opens Steam. **Tried** and the short impression are independent of status and resume notes. Removing a game from Bedtime keeps those details for next time. Only the **Main queue** section of the game menu changes the main plan. Undo is available for 15 seconds after board changes. Impressions are edited directly.
+
+Opening Bedtime checks missing Mac listings in up to six batches of 128 IDs. Each Steam request covers at most 32 games. Missing evidence stays unknown and can retry after a day. Regular Steam enrichment also refreshes these listings.
 
 **Inbox** appears when there are games to review. It combines new Steam imports and recent play outside both rotations. The regular Steam sync compares consecutive observations from the same account. A new session timestamp or a recent increase of at least ten minutes can trigger a suggestion. It never starts a game for you. Keep or Dismiss clears the suggestion, and the other actions let you play, queue or park the game. Existing libraries start reviewed.
 

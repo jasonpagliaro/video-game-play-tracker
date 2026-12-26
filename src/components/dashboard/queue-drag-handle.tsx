@@ -13,16 +13,25 @@ type Target = {
 };
 type Preview = { x: number; y: number; target: Target | null };
 
-export function QueueDragHandle({ game, queue, controls }: {
-  game: PlayGame;
-  queue: PlayGame[];
-  controls: Controls;
-}) {
+type BedtimeHandle = {
+  busy: boolean;
+  position: number;
+  onMove: (target: PlayGame) => void;
+  onPick: () => void;
+};
+
+// A Bedtime drag never receives the actions that change the main queue.
+type HandleProps = { game: PlayGame; queue: PlayGame[] } & (
+  | { controls: Controls; bedtime?: never }
+  | { bedtime: BedtimeHandle; controls?: never }
+);
+
+export function QueueDragHandle({ game, queue, controls, bedtime }: HandleProps) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const cancel = useRef<(() => void) | null>(null);
   const suppressClick = useRef(false);
-  const { busy, first, last, run, show } = controls;
-  const playing = game.currentRotation;
+  const busy = (bedtime ?? controls).busy;
+  const playing = !bedtime && game.currentRotation;
 
   // Cancel on a refreshed library, another pending action, or a list change.
   useEffect(() => () => cancel.current?.(), [game, busy]);
@@ -30,7 +39,7 @@ export function QueueDragHandle({ game, queue, controls }: {
   function begin(event: ReactPointerEvent<HTMLButtonElement>) {
     if (!event.isPrimary || event.button !== 0 || busy || cancel.current) return;
     const handle: HTMLButtonElement = event.currentTarget;
-    const parent = handle.closest<HTMLElement>("[data-play-board]");
+    const parent = handle.closest<HTMLElement>(bedtime ? "[data-bedtime-board]" : "[data-play-board]");
     if (!parent) return;
     const board = parent;
     const { pointerId, clientX: startX, clientY: startY } = event;
@@ -47,6 +56,17 @@ export function QueueDragHandle({ game, queue, controls }: {
     function destination(): Target | null {
       const hit = document.elementFromPoint(x, y);
       if (!hit || !board.contains(hit)) return null;
+      if (bedtime) {
+        const row = hit.closest<HTMLLIElement>("li[data-bedtime-game]");
+        if (!row || !board.contains(row)) return null;
+        const target = queue[row.value - 1];
+        if (!target || target.id !== row.dataset.bedtimeGame || target.id === game.id) return null;
+        return {
+          element: row, label: "#" + row.value, edge: row.value < bedtime.position ? "top" : "bottom",
+          commit: () => bedtime.onMove(target),
+        };
+      }
+      const { run } = controls;
       if (playing) {
         const empty = hit.closest<HTMLElement>("[data-pause-first]");
         if (empty) return { element: empty, label: "Pause", commit: () => run(game, "pause") };
@@ -137,22 +157,30 @@ export function QueueDragHandle({ game, queue, controls }: {
           playing ? "absolute top-1 left-1 z-10 h-8 bg-black/60 text-white hover:bg-black/80" :
             "-ml-2 -mr-1 h-10 text-muted-foreground hover:bg-muted hover:text-foreground sm:-mr-3"
         }`}
-        aria-label={playing ? `Drag ${game.title} to Up next` : `Drag ${game.title} to reorder`}
-        title={playing ? "Drag to a queue position to pause, or click to swap" : "Drag to reorder or to Now playing. Click for position, or use the arrow keys."}
+        aria-label={bedtime ? `Reorder ${game.title} in Bedtime` : playing ? `Drag ${game.title} to Up next` : `Drag ${game.title} to reorder`}
+        title={bedtime ? "Drag or use the arrow keys to reorder Bedtime. Click to choose a position." :
+          playing ? "Drag to a queue position to pause, or click to swap" : "Drag to reorder or to Now playing. Click for position, or use the arrow keys."}
         aria-keyshortcuts={playing ? undefined : "ArrowUp ArrowDown"}
         data-dragging={preview ? "true" : undefined}
         onPointerDown={begin}
         onContextMenu={(e) => e.preventDefault()}
         onClick={(e) => {
           if (!busy && (!e.detail || !suppressClick.current)) {
-            show(playing ? { kind: "pick", outgoing: game } : { kind: "move", game });
+            if (bedtime) bedtime.onPick();
+            else controls.show(playing ? { kind: "pick", outgoing: game } : { kind: "move", game });
           }
         }}
         onKeyDown={(e) => {
           if (playing || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
           e.preventDefault();
           const up = e.key === "ArrowUp";
-          if (!busy && !cancel.current && game.id !== (up ? first : last)) run(game, up ? "promote" : "demote");
+          if (busy || cancel.current) return;
+          if (bedtime) {
+            const target = queue[bedtime.position - 1 + (up ? -1 : 1)];
+            if (target) bedtime.onMove(target);
+          } else if (game.id !== (up ? controls.first : controls.last)) {
+            controls.run(game, up ? "promote" : "demote");
+          }
         }}>
         <GripVertical className="size-5" />
       </button>

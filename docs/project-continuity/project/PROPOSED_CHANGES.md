@@ -8,7 +8,7 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 26, 2026. The owner selected Phases 1, 2, 2.5 and 3A and requested a MacBook Air queue idea for review.
+Updated December 26, 2026. The owner selected Phase 3B and the MacBook Air queue together. Personalized suggestions move to 3D for review.
 
 | Phase | State | Scope |
 | --- | --- | --- |
@@ -16,41 +16,11 @@ Updated December 26, 2026. The owner selected Phases 1, 2, 2.5 and 3A and reques
 | 2 | Implemented | [Inbox](#review-new-games-once), Steam activity detection, resume notes and separate co-op rotation |
 | 2.5 | Implemented | Steam metadata repair and backfill, ongoing enrichment, community duration estimates and Windows installation detection |
 | 3A | Implemented | [Filter for tonight](#filter-for-tonight) by installation, co-op, Steam Deck and total length |
-| 3B | Proposed next | [Smarter deferrals and queue health](#smarter-deferrals-and-queue-health) |
-| Unscheduled | Proposed | [MacBook Air bedtime queue](#macbook-air-bedtime-queue) for trying games independently |
-| 3C | Proposed | [Personalized suggestions](#personalized-suggestions) using explicit preferences |
+| 3B | Implemented | [Smarter deferrals and queue health](#smarter-deferrals-and-queue-health) |
+| 3C | Implemented | [MacBook Air bedtime queue](#macbook-air-bedtime-queue) for trying games independently |
+| 3D | Proposed next | [Personalized suggestions](#personalized-suggestions) using explicit preferences |
 
 ## Proposed
-
-### Smarter deferrals and queue health
-
-- title: Smarter deferrals and queue health
-- date: 2026-12-25
-- proposer: AI
-- problem: A fixed number of days may expire before another game is finished.
-- evidence: Skip offers fixed durations. The tracker already has skip counts, completion dates and parked review dates.
-- proposed change: Start with next weekend and after a chosen game is finished. Offer an optional review of repeatedly skipped titles. Wait for a reliable release source before adding patch-based deferrals.
-- affected files: src/components/dashboard/game-controls.tsx, src/lib/backlog/rotation-fill.ts, src/lib/db/repository.ts
-- risk level: medium
-- rank: P2
-- input level: user required
-- acceptance criteria: Return only when the selected condition is met. Preserve early return. Never park, remove or demote a game silently.
-- decision: Next for review after Phase 3A.
-
-### MacBook Air bedtime queue
-
-- title: MacBook Air bedtime queue
-- date: 2026-12-26
-- proposer: human
-- problem: The player wants to sample several games at night on a MacBook Air without disturbing the main plan.
-- evidence: The owner requested an independent supplemental queue with a way to act on the main queue. Existing installation data comes from a Windows PC.
-- proposed change: Offer an optional Bedtime list under Queue with its own order. Reuse each library entry and let the player add or remove it from the list, mark it tried and save a brief impression. Offer explicit actions such as Start, Move up in main queue or Defer. Show Mac compatibility when known and allow manual picks. Confirm which actions should carry over before building.
-- affected files: src/app/(app)/queue/page.tsx, src/components/dashboard/play-board.tsx, src/lib/db/repository.ts, src/db/schema.ts
-- risk level: medium
-- rank: P2
-- input level: user required
-- acceptance criteria: Adding, trying, reordering or removing a bedtime pick preserves main ranks, locks, deferrals and rotation slots. Steam activity can update play history. Only a deliberate main-queue action changes the plan, with existing safeguards and Undo. Windows installation data never implies Mac availability. Keep Home free of a new permanent panel.
-- decision: Requested as an idea. Scope and priority await review.
 
 ### Personalized suggestions
 
@@ -65,7 +35,7 @@ Updated December 26, 2026. The owner selected Phases 1, 2, 2.5 and 3A and reques
 - rank: P3
 - input level: user required
 - acceptance criteria: Explain each pick, respect deferrals, distinguish estimates from confirmed facts and leave ranks unchanged.
-- decision: Queued for Phase 3 review. No AI integration or background job is proposed.
+- decision: Proposed for Phase 3D review. No AI integration or background job is proposed.
 
 ### Refresh achievements without losing prior evidence
 
@@ -113,6 +83,36 @@ Updated December 26, 2026. The owner selected Phases 1, 2, 2.5 and 3A and reques
 - decision: Proposed for prioritization.
 
 ## Implemented
+
+### Smarter deferrals and queue health
+
+- title: Smarter deferrals and queue health
+- date: 2026-12-25
+- proposer: AI
+- problem: A fixed number of days may expire before another game is finished.
+- evidence: Skip offers fixed durations. The tracker already has skip counts, completion dates and parked review dates.
+- proposed change: Start with next weekend and after a chosen game is finished. Offer an optional review of repeatedly skipped titles. Wait for a reliable release source before adding patch-based deferrals.
+- affected files: src/components/dashboard/game-controls.tsx, src/lib/backlog/rotation-fill.ts, src/lib/db/repository.ts
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Return only when the selected condition is met. Preserve early return. Never park, remove or demote a game silently.
+- decision: Implemented in Phase 3B. See decision 0003.
+
+### MacBook Air bedtime queue
+
+- title: MacBook Air bedtime queue
+- date: 2026-12-26
+- proposer: human
+- problem: The player wants to sample several games at night on a MacBook Air without disturbing the main plan.
+- evidence: The owner requested an independent supplemental queue with a way to act on the main queue. Existing installation data comes from a Windows PC.
+- proposed change: Offer an optional Bedtime list under Queue with its own order. Reuse each library entry and let the player add or remove it from the list, mark it tried and save a brief impression. Offer explicit actions such as Start, Move up in main queue or Defer. Show Mac compatibility when known and allow manual picks.
+- affected files: src/app/(app)/queue/page.tsx, src/components/dashboard/play-board.tsx, src/lib/db/repository.ts, src/db/schema.ts
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Adding, trying, reordering or removing a bedtime pick preserves main ranks, locks, deferrals and rotation slots. Steam activity can update play history. Only a deliberate main-queue action changes the plan, with existing safeguards and Undo. Windows installation data never implies Mac availability. Keep Home free of a new permanent panel.
+- decision: Implemented alongside Phase 3B. Main actions are explicit and support Undo. See decision 0003.
 
 ### Filter for tonight
 

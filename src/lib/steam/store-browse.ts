@@ -1,9 +1,10 @@
 import {
-  isRecord, normalizeSteamStoreAppMetadata,
+  isRecord, normalizeSteamStoreAppMetadata, readSteamMacSupport,
   type SteamStoreLabels, type SteamStoreMetadata, type SteamStoreMetadataFetchResult,
 } from "./metadata";
 
 export const STORE_BATCH_SIZE = 32;
+export const MAC_LOOKUP_LIMIT = STORE_BATCH_SIZE * 4;
 const STEAM_API = "https://api.steampowered.com";
 let labelsCache: { expires: number; labels: Promise<SteamStoreLabels> } | undefined;
 
@@ -45,43 +46,66 @@ function getStoreLabels() {
   return labels;
 }
 
+function uniqueAppIds(appIds: number[]) {
+  return [...new Set(appIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
+}
+
 // The public Browse endpoint accepts multiple apps. The legacy Store appdetails
 // endpoint rejects a multi-app request for more than price data.
-export async function fetchSteamStoreMetadataForAppIds(appIds: number[]): Promise<SteamStoreMetadataFetchResult> {
-  const ids = [...new Set(appIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
-  const metadataByAppId = new Map<number, SteamStoreMetadata>();
-  const failedAppIds = new Set(ids);
-  if (!ids.length) return { metadataByAppId, failedAppIds };
-
-  const labels = getStoreLabels();
+async function* browseItems(ids: number[], fields: Record<string, boolean | number>) {
   for (let index = 0; index < ids.length; index += STORE_BATCH_SIZE) {
     const chunk = ids.slice(index, index + STORE_BATCH_SIZE);
     const url = new URL("/IStoreBrowseService/GetItems/v1/", STEAM_API);
     url.searchParams.set("input_json", JSON.stringify({
       ids: chunk.map((appid) => ({ appid })),
       context: { language: "english", country_code: "US" },
-      data_request: {
-        include_categories: true, include_tag_count: 20, include_reviews: true,
-        include_release: true, include_platforms: true,
-      },
+      data_request: fields,
     }));
     try {
-      const [{ store_items: items }, dictionaries] = await Promise.all([getResponse(url), labels]);
-      if (!Array.isArray(items)) continue;
+      const { store_items: items } = await getResponse(url);
+      if (!Array.isArray(items)) break;
       for (const item of items) {
         if (!isRecord(item) || item.success !== 1 || item.visible === false ||
           typeof item.appid !== "number" || !chunk.includes(item.appid) ||
           (item.id != null && item.id !== item.appid) || (item.item_type != null && item.item_type !== 0)) continue;
-        const metadata = normalizeSteamStoreAppMetadata(item, dictionaries);
-        if (!metadata) continue;
-        metadataByAppId.set(item.appid, metadata);
-        failedAppIds.delete(item.appid);
+        yield [item.appid, item] as const;
       }
     } catch {
       // Preserve prior results. Short-circuit on outages/rate limits instead of
       // issuing the rest of a potentially large backfill to a failing endpoint.
       break;
     }
+  }
+}
+
+// An on-demand platform lookup needs no dictionaries, account data or API key.
+// Keep unknown and failed IDs out of the result so saved evidence survives.
+export async function fetchMacPlatforms(appIds: number[]): Promise<Map<number, boolean>> {
+  const ids = uniqueAppIds(appIds).slice(0, MAC_LOOKUP_LIMIT);
+  const result = new Map<number, boolean>();
+  for await (const [id, item] of browseItems(ids, { include_platforms: true })) {
+    const supported = readSteamMacSupport(item);
+    if (supported != null) result.set(id, supported);
+  }
+  return result;
+}
+
+export async function fetchSteamStoreMetadataForAppIds(appIds: number[]): Promise<SteamStoreMetadataFetchResult> {
+  const ids = uniqueAppIds(appIds);
+  const metadataByAppId = new Map<number, SteamStoreMetadata>();
+  const failedAppIds = new Set(ids);
+  if (!ids.length) return { metadataByAppId, failedAppIds };
+
+  const labels = getStoreLabels();
+  const fields = {
+    include_categories: true, include_tag_count: 20, include_reviews: true,
+    include_release: true, include_platforms: true,
+  };
+  for await (const [id, item] of browseItems(ids, fields)) {
+    const metadata = normalizeSteamStoreAppMetadata(item, await labels);
+    if (!metadata) continue;
+    metadataByAppId.set(id, metadata);
+    failedAppIds.delete(id);
   }
   return { metadataByAppId, failedAppIds };
 }

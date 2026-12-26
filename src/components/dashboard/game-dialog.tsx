@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { searchDashboardGames } from "@/lib/backlog/dashboard-search";
+import { blockedPrerequisites } from "@/lib/backlog/deferrals";
 import type { PlayGame, getPlayLists } from "@/lib/backlog/play-library";
 import { autoSaveGameFieldAction, saveResumeNoteAction } from "@/server/actions/game-actions";
 import { GameIdentityBanner } from "./game-identity-banner";
@@ -64,6 +65,48 @@ export function ActionDialog({ dialog, close, controls, items, lists }: {
             </button>
           ))}
           {!candidates.length && <p className="py-3 text-muted-foreground">No available games. Try another title.</p>}
+        </div>
+      </>
+    );
+  } else if (dialog.kind === "defer") {
+    const game = dialog.game;
+    const blocked = blockedPrerequisites(items, game.id);
+    const eligible = [...lists.active, ...lists.coop, ...lists.queue, ...items.filter(g => g.queuePosition == null && !g.currentRotation && !g.coopRotation)]
+      .filter(g => !blocked.has(g.id) && (g.currentRotation || g.coopRotation || (g.playable && !g.parked)));
+    const choices = filter.trim() ? searchDashboardGames(eligible, filter, { limit: 25 }) : eligible.slice(0, 8);
+    title = "Defer " + game.title;
+    description = game.currentRotation || game.coopRotation
+      ? "This game will leave your rotation. You can bring it back early from Later."
+      : "Your queue spot stays reserved. You can bring the game back early from Later.";
+    content = (
+      <>
+        <div className="flex flex-wrap gap-1.5">
+          {[1, 7, 30].map(days => (
+            <Button key={days} variant="outline" size="sm" disabled={busy} onClick={() => run(game, "snooze", { days })}>
+              {days} {days === 1 ? "day" : "days"}
+            </Button>
+          ))}
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => run(game, "weekend")}>Next weekend</Button>
+        </div>
+        <div className="grid gap-1">
+          <h3 className="font-medium">After I finish</h3>
+          <p className="text-xs text-muted-foreground">Returns when you mark the chosen game completed.</p>
+        </div>
+        <Input type="search" aria-label="Find an unfinished game" placeholder="Search unfinished games"
+          value={filter} onChange={event => setFilter(event.target.value)} className="h-10" />
+        <div className="min-h-20 overflow-y-auto">
+          {choices.map(choice => (
+            <button key={choice.id} disabled={busy} onClick={() => run(game, "after_game", { prerequisiteId: choice.id })}
+              className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-accent focus-visible:bg-accent">
+              <GameIdentityBanner title={choice.title} steamAppId={choice.steamAppId} className="w-16 rounded-md" />
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 font-medium">{choice.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">{choice.state}</span>
+              </span>
+              <ArrowRight className="size-4 text-primary" />
+            </button>
+          ))}
+          {!choices.length && <p className="py-2 text-sm text-muted-foreground">No eligible games found.</p>}
         </div>
       </>
     );

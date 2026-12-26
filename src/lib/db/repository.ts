@@ -36,6 +36,7 @@ import {
   type QueueSortPreset,
 } from "@/lib/backlog/queue";
 import { parseSteamCsv } from "@/lib/backlog/csv";
+import { blockedPrerequisites, nextSaturday } from "@/lib/backlog/deferrals";
 import { calculatePriorityScore, inferBacklogSlot, inferCompletionType } from "@/lib/backlog/inference";
 import { normalizeTitle } from "@/lib/backlog/normalize";
 import { supportsCoop } from "@/lib/backlog/play-filters";
@@ -440,6 +441,7 @@ export async function bulkUpdateGames(input: {
           inboxPending: false, activityPending: false,
           installed: false,
           queueRank: null,
+          deferUntilGameId: null,
           queueLocked: false,
           updatedAt: new Date(),
         })
@@ -457,6 +459,7 @@ export async function bulkUpdateGames(input: {
           inboxPending: false, activityPending: false,
           installed: false,
           queueRank: null,
+          deferUntilGameId: null,
           queueLocked: false,
           updatedAt: new Date(),
         })
@@ -475,7 +478,7 @@ export async function bulkUpdateGames(input: {
     if (input.action === "mark_ignored") {
       await tx
         .update(games)
-        .set({ syncState: "ignored", currentRotation: false, coopRotation: false, queueRank: null, queueLocked: false, updatedAt: new Date() })
+        .set({ syncState: "ignored", currentRotation: false, coopRotation: false, queueRank: null, queueLocked: false, deferUntilGameId: null, updatedAt: new Date() })
         .where(and(eq(games.userId, input.user.id), inArray(games.id, gameIds)));
       return;
     }
@@ -717,7 +720,7 @@ export async function getSteamEnrichmentPlan(user: AppUser) {
     currentRotation: games.currentRotation,
     coopRotation: games.coopRotation,
     queueRank: games.queueRank,
-    incomplete: sql<boolean>`coalesce(${games.tags}, '[]'::jsonb) = '[]'::jsonb
+    incomplete: sql<boolean>`${games.macSupported} is null or coalesce(${games.tags}, '[]'::jsonb) = '[]'::jsonb
       or coalesce(${games.genres}, '[]'::jsonb) = '[]'::jsonb
       or ${games.releaseYear} is null or ${games.steamReviewScore} is null
       or coalesce(${games.steamDeckCompatibilityCategory}, 'unknown') = 'unknown'`,
@@ -789,6 +792,7 @@ export async function applySteamLibraryImport(input: {
       coopRotation: games.coopRotation,
       parkedForLater: games.parkedForLater,
       rotationSkipUntil: games.rotationSkipUntil,
+      deferUntilGameId: games.deferUntilGameId,
       tags: games.tags,
       genres: games.genres,
       steamReviewScore: games.steamReviewScore,
@@ -823,6 +827,7 @@ export async function applySteamLibraryImport(input: {
         normalizedTitle: normalizeTitle(game.title),
         storeAttemptedAt: attempted.has(game.steamAppId) || store ? now : null,
         storeEnrichedAt: store ? now : null,
+        macCheckedAt: game.macSupported != null ? now : null,
         playtimeMinutes,
         lastPlayed,
         inboxPending: decision === "review" || !!input.refresh,
@@ -870,6 +875,8 @@ export async function applySteamLibraryImport(input: {
             steamReviewScore: sql`excluded.steam_review_score`,
             steamReviewSummary: sql`coalesce(excluded.steam_review_summary, games.steam_review_summary)`,
             storeAttemptedAt: sql`coalesce(excluded.store_attempted_at, games.store_attempted_at)`,
+            macSupported: sql`coalesce(excluded.mac_supported, games.mac_supported)`,
+            macCheckedAt: sql`coalesce(excluded.mac_checked_at, games.mac_checked_at)`,
             storeEnrichedAt: sql`coalesce(excluded.store_enriched_at, games.store_enriched_at)`,
             releaseYear: sql`coalesce(excluded.release_year, games.release_year)`,
             genres: sql`excluded.genres`,
@@ -1078,6 +1085,9 @@ type ExpectedGameState = {
   expectedActive?: boolean;
   expectedCoop?: boolean;
   expectedSkipUntil?: number | null;
+  expectedDependency?: string | null;
+  expectedBedtimeRank?: number;
+  expectedSkipCount?: number;
 };
 
 function checkGameState(game: GameRow, input: ExpectedGameState) {
@@ -1086,13 +1096,16 @@ function checkGameState(game: GameRow, input: ExpectedGameState) {
     (input.expectedStatus !== undefined && input.expectedStatus !== game.status) ||
     (input.expectedCoop !== undefined && input.expectedCoop !== game.coopRotation) ||
     (input.expectedSkipUntil !== undefined && input.expectedSkipUntil !== (game.rotationSkipUntil?.getTime() ?? null)) ||
+    (input.expectedDependency !== undefined && input.expectedDependency !== game.deferUntilGameId) ||
+    (input.expectedBedtimeRank !== undefined && (input.expectedBedtimeRank !== game.bedtimeRank || game.queueLocked)) ||
+    (input.expectedSkipCount !== undefined && input.expectedSkipCount !== game.rotationSkipCount) ||
     (input.expectedActive !== undefined && input.expectedActive !== game.currentRotation)
   ) {
     throw new Error("This game changed elsewhere. Check its new position and try again.");
   }
 }
 
-async function withBoardChange(user: AppUser, work: (tx: Tx) => Promise<void>) {
+export async function withBoardChange(user: AppUser, work: (tx: Tx) => Promise<void>) {
   return withUserDb(user, async (tx) => {
     await lockRotation(tx, user.id);
     return recordBoardChange(tx, user.id, () => work(tx));
@@ -1127,7 +1140,7 @@ export async function applyQueueCommand(
     if (input.command === "remove_from_queue") {
       await tx
         .update(games)
-        .set({ queueRank: null, queueLocked: false, rotationSkipUntil: null, updatedAt: new Date() })
+        .set({ queueRank: null, queueLocked: false, rotationSkipUntil: null, deferUntilGameId: null, updatedAt: new Date() })
         .where(and(eq(games.userId, user.id), eq(games.id, input.gameId)));
       return;
     }
@@ -1162,7 +1175,7 @@ export async function applyQueueCommand(
           syncState: target.syncState === "ignored" ? "imported" : target.syncState,
           currentRotation: false,
           rotationSkipCount: 0,
-          rotationSkipUntil: null,
+          rotationSkipUntil: null, deferUntilGameId: null,
           rotationLastSkippedAt: null,
           parkedForLater: false,
           reassessAfter: null,
@@ -1181,7 +1194,7 @@ export async function applyQueueCommand(
       where: and(eq(games.userId, user.id), sql`${games.queueRank} is not null`),
       orderBy: [asc(games.queueRank)],
       columns: {
-        id: true, title: true, queueRank: true, queueLocked: true, rotationSkipUntil: true,
+        id: true, title: true, queueRank: true, queueLocked: true, rotationSkipUntil: true, deferUntilGameId: true,
         status: true, syncState: true, parkedForLater: true, currentRotation: true,
         backlogSlot: true, completionType: true, personalInterest: true, priorityScore: true, estimatedHours: true,
       },
@@ -1272,12 +1285,14 @@ export async function addQueuedGameToRotation(user: AppUser, gameId: string) {
 }
 
 export type RotationCommand = "play" | "pause" | "skip" | "snooze" | "unskip" | "park" | "return" | "finish" | "done_for_now"
+  | "weekend" | "after_game" | "clear_skips"
   | "play_coop" | "leave_coop" | "reviewed";
 
 export async function applyRotationCommand(
   user: AppUser,
   input: ExpectedGameState & {
     gameId: string; command: RotationCommand; replacementGameId?: string; days?: number;
+    timeZone?: string; prerequisiteId?: string;
     targetGameId?: string; expectedTargetRank?: number;
   },
 ) {
@@ -1287,6 +1302,11 @@ export async function applyRotationCommand(
     if (!target) throw new Error("Game not found.");
     checkGameState(target, input);
     const { command } = input;
+    if (command === "clear_skips") {
+      if (target.rotationSkipCount < 2 || target.queueRank == null) throw new Error("This game is no longer due for review.");
+      await tx.update(games).set({ rotationSkipCount: 0, rotationLastSkippedAt: null }).where(where);
+      return;
+    }
     await reviewIfPending(tx, target);
     if (command === "reviewed") return;
     if (command === "leave_coop") {
@@ -1325,12 +1345,32 @@ export async function applyRotationCommand(
     if (!isQueueEligible({ ...target, currentRotation: false, coopRotation: false })) {
       throw new Error("This game is no longer available. Check its status and try again.");
     }
-    if (command === "pause" || command === "snooze") {
+    if (command === "pause" || command === "snooze" || command === "weekend" || command === "after_game") {
       const playing = target.currentRotation || target.coopRotation;
       if (!playing && (command === "pause" || target.queueRank == null)) {
         throw new Error("This game is no longer active or queued.");
       }
-      const patch = command === "snooze" ? buildSnoozePatch(input.days ?? 0, now) : {};
+      let patch: { rotationSkipUntil?: Date | null; deferUntilGameId?: string | null } = {};
+      if (command === "snooze") patch = { ...buildSnoozePatch(input.days ?? 0, now), deferUntilGameId: null };
+      if (command === "weekend") {
+        if (!input.timeZone) throw new Error("Choose a time zone first.");
+        patch = { rotationSkipUntil: nextSaturday(now, input.timeZone), deferUntilGameId: null };
+      }
+      if (command === "after_game") {
+        const choices = await tx.query.games.findMany({
+          where: eq(games.userId, user.id),
+          columns: { id: true, deferUntilGameId: true, status: true, syncState: true },
+        });
+        const prerequisite = choices.find(row => row.id === input.prerequisiteId);
+        if (!prerequisite || prerequisite.syncState === "ignored" ||
+            !["not_started", "installed", "in_progress"].includes(prerequisite.status)) {
+          throw new Error("Choose an unfinished game from your library.");
+        }
+        if (blockedPrerequisites(choices, target.id).has(prerequisite.id)) {
+          throw new Error("Those games would be waiting on each other.");
+        }
+        patch = { rotationSkipUntil: null, deferUntilGameId: prerequisite.id };
+      }
       await tx.update(games).set({ ...patch, currentRotation: false, coopRotation: false, updatedAt: now }).where(where);
       if (playing) await queueOutgoingGame(tx, target, null, input.targetGameId, input.expectedTargetRank);
       return;
@@ -1339,7 +1379,7 @@ export async function applyRotationCommand(
       if (target.currentRotation || target.queueRank == null || !isRotationSkipActive(target, now)) {
         throw new Error("This game is no longer deferred.");
       }
-      await tx.update(games).set({ rotationSkipUntil: null, updatedAt: now }).where(where);
+      await tx.update(games).set({ rotationSkipUntil: null, deferUntilGameId: null, updatedAt: now }).where(where);
       return;
     }
 
@@ -1391,7 +1431,8 @@ export async function applyBoardBatch(user: AppUser, { command, selected, days }
       const expected = byId.get(row.id);
       if (!expected || row.currentRotation || row.coopRotation || row.queueLocked || row.syncState === "ignored" ||
           row.status !== expected.status || row.queueRank !== expected.rank || row.queueLocked !== expected.locked ||
-          (row.rotationSkipUntil?.getTime() ?? null) !== expected.skipUntil) throw stale;
+          (row.rotationSkipUntil?.getTime() ?? null) !== expected.skipUntil ||
+          row.deferUntilGameId !== (expected.deferUntilGameId ?? null)) throw stale;
       const queued = row.queueRank != null && isQueueEligible(row);
       const later = row.status === "parked" || (queued && isRotationSkipActive(row, now));
       if (command === "return" ? !later : !queued || (later && command !== "park")) throw stale;
@@ -1431,7 +1472,7 @@ export async function applyBoardBatch(user: AppUser, { command, selected, days }
     }
     if (command !== "return") throw new Error("Unknown group action.");
     const parked = rows.filter((row) => row.status === "parked");
-    await tx.update(games).set({ ...reviewed, rotationSkipUntil: null }).where(where);
+    await tx.update(games).set({ ...reviewed, rotationSkipUntil: null, deferUntilGameId: null }).where(where);
     if (!parked.length) return;
     const previous = await tx.selectDistinctOn([statusHistory.gameId], {
       id: statusHistory.gameId, status: statusHistory.previousStatus,
@@ -1779,6 +1820,7 @@ export function buildReclassificationPatch(game: GameRow, metadata?: SteamStoreM
     tags,
     releaseYear,
     steamReviewScore,
+    macSupported: metadata?.macSupported ?? game.macSupported,
     ...classification,
     priorityScore: calculatePriorityScore({
       personalInterest: game.personalInterest,
@@ -1897,6 +1939,12 @@ function mapGame(row: GameRow): Game {
     deckPlayabilityRaw: row.deckPlayabilityRaw,
     estimatedHours: row.estimatedHours,
     mainStoryHours: row.mainStoryHours,
+    deferUntilGameId: row.deferUntilGameId,
+    bedtimeRank: row.bedtimeRank,
+    bedtimeTried: row.bedtimeTried,
+    bedtimeImpression: row.bedtimeImpression,
+    macSupported: row.macSupported,
+    playedOnMac: (row.playtimeMacMinutes ?? 0) > 0,
     mainStorySourceId: row.mainStorySourceId,
     completionType: row.completionType,
     backlogSlot: row.backlogSlot,
@@ -1962,6 +2010,12 @@ function mapGameSummary(game: Omit<GameRow, "rawImportMetadata" | "deckPlayabili
     achievementPercent: game.achievementPercent,
     estimatedHours: game.estimatedHours,
     mainStoryHours: game.mainStoryHours,
+    deferUntilGameId: game.deferUntilGameId,
+    bedtimeRank: game.bedtimeRank,
+    bedtimeTried: game.bedtimeTried,
+    bedtimeImpression: game.bedtimeImpression,
+    macSupported: game.macSupported,
+    playedOnMac: (game.playtimeMacMinutes ?? 0) > 0,
     mainStorySourceId: game.mainStorySourceId,
     steamReviewScore: game.steamReviewScore,
     steamReviewSummary: game.steamReviewSummary,

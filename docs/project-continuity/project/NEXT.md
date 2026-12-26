@@ -2,11 +2,11 @@
 
 ## Recommended Next Action
 
-Review [Phase 3B](PROPOSED_CHANGES.md#smarter-deferrals-and-queue-health) with the owner. The [MacBook Air bedtime queue](PROPOSED_CHANGES.md#macbook-air-bedtime-queue) is a separate proposal to consider alongside it. Confirm which explicit actions should affect the main queue before implementing that proposal.
+After using Bedtime and conditional deferrals, review [Phase 3D](PROPOSED_CHANGES.md#personalized-suggestions) with the owner. Prioritize on-demand suggestions that explain each choice without modifying ranks. No recommendation engine is approved yet.
 
 ## Current Work Mode
 
-Phases 1, 2, 2.5 and 3A are implemented. PC pairing was verified. The December 26 metadata backfill and first scan were separate from ownership sync. When due, verify the next successful library run in `sync_runs` read-only and a subsequent scheduled PC report. A manual sync inside the configured interval may make a scheduled run unnecessary.
+Phases 1 through 3C are implemented. PC pairing and the December 26 daily ownership check were verified. The next read-only follow-up is to check Mac listing coverage after the first signed-in Bedtime visit and confirm a subsequent scheduled PC report.
 
 ## Boundaries
 

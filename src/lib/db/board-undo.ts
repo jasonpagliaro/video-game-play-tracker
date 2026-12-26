@@ -9,6 +9,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof import("./client").getDb>["tra
 // notes, playtime, Steam metadata and updated_at are outside a board edit.
 const fields = [
   "queue_rank", "queue_locked", "current_rotation", "coop_rotation",
+  "bedtime_rank", "bedtime_tried", "defer_until_game_id",
   "rotation_skip_count", "rotation_skip_until", "rotation_last_skipped_at",
   "parked_for_later", "reassess_after", "status", "installed", "date_started",
   "date_completed", "date_dnf", "dnf_reason", "inbox_pending", "activity_pending",
@@ -84,7 +85,7 @@ export async function undoBoardChange(user: AppUser, token: string): Promise<voi
         from edits d join public.games g on g.id = d.id and g.user_id = ${user.id}
         for update of g
       ), proposed as (
-        select l.*, r.queue_rank, r.current_rotation, r.coop_rotation, r.status
+        select l.*, r.queue_rank, r.bedtime_rank, r.defer_until_game_id, r.current_rotation, r.coop_rotation, r.status
         from locked l cross join lateral jsonb_populate_record(null::public.games, l.live || l.old_values) r
       )
       select (
@@ -102,6 +103,17 @@ export async function undoBoardChange(user: AppUser, token: string): Promise<voi
           select 1 from proposed p join public.games g on g.queue_rank = p.queue_rank
           where g.user_id = ${user.id} and g.id not in (select id from edits)
         )
+        and not exists (
+          select 1 from proposed p join public.games g on g.bedtime_rank = p.bedtime_rank
+          where g.user_id = ${user.id} and g.id not in (select id from edits)
+        )
+        and not exists (
+          select 1 from proposed p
+          left join public.games g on g.id = p.defer_until_game_id and g.user_id = ${user.id}
+          left join proposed other on other.id = g.id
+          where p.old_values ? 'defer_until_game_id' and p.defer_until_game_id is not null
+            and (g.id is null or coalesce(other.status, g.status) = 'completed')
+        )
         and (select count(*) from public.games g where g.user_id = ${user.id}
                and g.current_rotation and g.id not in (select id from edits))
           + (select count(*) from proposed where current_rotation)
@@ -112,6 +124,13 @@ export async function undoBoardChange(user: AppUser, token: string): Promise<voi
     `);
     const changed = fields.filter((field) => check.columns?.includes(field));
     if (!check.valid || !changed.length) throw new Error(stale);
+
+    if (changed.includes("bedtime_rank")) {
+      await tx.execute(sql`
+        update public.games g set bedtime_rank = null
+        from ${delta} d where g.user_id = ${user.id} and g.id = d.id and d.old_values ? 'bedtime_rank'
+      `);
+    }
 
     // Immediate unique ranks and the rotation limit require freeing outgoing
     // positions before restoring incoming ones, even for a two-game swap.
