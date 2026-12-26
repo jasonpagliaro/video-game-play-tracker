@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { searchDashboardGames } from "@/lib/backlog/dashboard-search";
 import { getPlayLists, previewMove, type PlayGame, type PlayLibrary } from "@/lib/backlog/play-library";
+import { matchesPlayFilters, type PlayFilters } from "@/lib/backlog/play-filters";
 import { isQueueCommand } from "@/lib/backlog/queue";
 import { getSteamInstallUrl, getSteamLaunchUrl } from "@/lib/steam/assets";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,7 @@ import {
   autoSaveGameFieldAction, boardBatchAction, queueCommandFeedbackAction, rotationCommandFeedbackAction,
 } from "@/server/actions/game-actions";
 import { DashboardGameSearch } from "./dashboard-game-search";
+import { AppliedFilters, FilterMenu, usePlayFilters } from "./play-filters";
 import { MoreActions, RowActions, type Controls, type GameDialog } from "./game-controls";
 import { ActionDialog } from "./game-dialog";
 import { GameIdentityBanner } from "./game-identity-banner";
@@ -36,16 +38,22 @@ export function PlayBoard({ library, sync, queuePage = false }: {
   const [dialog, setDialog] = useState<GameDialog | null>(null);
   const pageSize = queuePage ? 25 : library.windowSize;
   const [limit, setLimit] = useState(pageSize);
+  const { filters, chips, update, queueHref } = usePlayFilters();
+  const filtered = chips.length > 0;
   const lists = getPlayLists(items);
   const { active, movable } = lists;
   const full = active.length >= library.cap;
   const searching = !!query.trim();
-  const results = searching ? searchDashboardGames(items, query, { limit: items.length }) : lists[tab];
+  // Resolve positions and the rotation from the full board. Only narrow what
+  // is shown, before pagination, including matches deep in the queue.
+  const narrow = (games: PlayGame[]) => filtered ? games.filter(game => matchesPlayFilters(game, filters)) : games;
+  const results = narrow(searching ? searchDashboardGames(items, query, { limit: items.length }) : lists[tab]);
   const visible = results.slice(0, limit);
-  const reorderable = !searching && tab === "queue" && visible.filter((game) => !game.queueLocked).length > 1;
+  const reorderable = !filtered && !searching && tab === "queue" &&
+    (!queuePage || visible.filter((game) => !game.queueLocked).length > 1);
 
   const controls: Controls = {
-    busy, full, skipDays: library.skipDays, show: setDialog,
+    busy, full, filtered, skipDays: library.skipDays, show: setDialog,
     first: movable[0]?.id, last: movable.at(-1)?.id,
     bulk(games, command, days) {
       if (busy) return;
@@ -108,6 +116,11 @@ export function PlayBoard({ library, sync, queuePage = false }: {
   };
 
   const selection = useQueueSelection(!searching && (tab === "queue" || tab === "later") ? tab : null, visible, controls);
+  function changeFilters(next: PlayFilters) {
+    selection.close();
+    setLimit(searching ? 25 : pageSize);
+    update(next);
+  }
   return (
     <div data-play-board className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-6 px-4 py-4 sm:gap-8 sm:px-7 sm:py-6 xl:px-10 xl:py-8">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -139,7 +152,7 @@ export function PlayBoard({ library, sync, queuePage = false }: {
               active.length < 3 ? "sm:max-w-3xl" : "md:grid-cols-3",
               active.length === 4 && "xl:grid-cols-4", active.length >= 5 && "xl:grid-cols-5")}>
               {active.map((game) => <PlayingCard key={game.id} game={game} controls={controls}
-                queue={tab === "queue" && !selection.active ? lists.queue : undefined} />)}
+                queue={reorderable && !selection.active ? lists.queue : undefined} />)}
             </div>
           ) : (
             <div data-start-game className="relative flex min-h-28 flex-wrap items-center justify-center gap-3 rounded-xl border border-dashed p-5 text-sm text-muted-foreground">
@@ -177,19 +190,24 @@ export function PlayBoard({ library, sync, queuePage = false }: {
                       tab === key ? "border-primary font-semibold" : "border-transparent text-muted-foreground hover:text-foreground")}>
                     <span className={key === "recent" ? "hidden sm:block" : ""}>{tabs[key]}</span>
                     {key === "recent" && <span className="sm:hidden">New</span>}
-                    <span className={cn("text-xs font-medium tabular-nums", tab === key || key === "inbox" ? "text-primary" : "text-muted-foreground")}>{lists[key].length}</span>
+                    <span className={cn("text-xs font-medium tabular-nums", tab === key || key === "inbox" ? "text-primary" : "text-muted-foreground")}>{narrow(lists[key]).length}</span>
                   </button>
                 ))}
               </div>
             )}
             {busy && <LoaderCircle className="size-4 animate-spin text-primary" aria-label="Saving" />}
-            {!selection.active && !searching && <QueueToolbar selection={selection} />}
-            {!queuePage && !searching && tab === "queue" && (
-              <Link className="hidden items-center gap-1.5 text-sm text-muted-foreground hover:text-primary sm:flex" href="/queue">
-                Full queue <ArrowRight className="size-4" />
-              </Link>
-            )}
+            <div className="ml-auto flex items-center gap-1 sm:gap-2">
+              {!!items.length && <FilterMenu filters={filters} chips={chips} onChange={changeFilters}
+                count={results.length} busy={busy} />}
+              {!selection.active && !searching && <QueueToolbar selection={selection} />}
+              {!queuePage && !searching && tab === "queue" && (
+                <Link className="hidden items-center gap-1.5 text-sm text-muted-foreground hover:text-primary sm:flex" href={queueHref} prefetch={false}>
+                  Full queue <ArrowRight className="size-4" />
+                </Link>
+              )}
+            </div>
           </div>
+          {filtered && <AppliedFilters filters={filters} chips={chips} onChange={changeFilters} />}
           {selection.active && <QueueToolbar selection={selection} />}
           {!searching && tab === "inbox" && lists.inbox.length > 0 && (
             <p className="mb-3 text-sm text-muted-foreground">New games and recent Steam activity. Keep or dismiss to leave a game where it is.</p>
@@ -205,7 +223,7 @@ export function PlayBoard({ library, sync, queuePage = false }: {
                   {selection.active ? <QueueCheck game={game} selection={selection} /> : (
                     <>
                       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
-                        {(reorderable || (!queuePage && tab === "queue" && !searching)) && (game.queueLocked
+                        {reorderable && (game.queueLocked
                           ? <span aria-hidden="true" className="-ml-2 -mr-1 w-8 shrink-0 sm:-mr-3" />
                           : <QueueDragHandle game={game} queue={lists.queue} controls={controls} />)}
                         {game.queuePosition != null && (
@@ -222,7 +240,10 @@ export function PlayBoard({ library, sync, queuePage = false }: {
                                 !searching && tab === "recent" ? game.addedLabel : null,
                                 !searching && tab === "inbox" ? game.activityPending ? "Played on Steam" : "New game" : null,
                                 game.queuePosition == null ? game.state : null,
-                                game.installed ? "Installed" : null, game.category, game.playtimeMinutes ? game.played : null,
+                                game.installed && !filters.installed ? "Installed" : null,
+                                filters.hours && game.finishHours ? `~${game.finishHours}h total` : null,
+                                filters.deck === "playable" ? (game.deck === "verified" ? "Verified" : "Playable") : null,
+                                game.category, game.playtimeMinutes ? game.played : null,
                                 game.resumeNote || game.note,
                               ].filter(Boolean).join(" · ") || game.played}
                             </span>
@@ -236,9 +257,10 @@ export function PlayBoard({ library, sync, queuePage = false }: {
               ))}
             </ol>
           ) : (
-            <div data-pause-first={!searching && tab === "queue" ? "" : undefined}
+            <div data-pause-first={!filtered && !searching && tab === "queue" ? "" : undefined}
               className="relative rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
               {!items.length ? <Link href="/import" className="text-primary">Connect Steam or import games</Link> :
+                filtered ? (searching ? "No games match both your search and filters." : "No games in this list match your filters.") :
                 searching ? "No matching games. Try another title or Steam ID." :
                 tab === "queue" ? "Nothing queued. Search the library above to add a game." :
                 tab === "inbox" ? "You're all caught up." :
@@ -248,7 +270,7 @@ export function PlayBoard({ library, sync, queuePage = false }: {
           {results.length > limit && (
             <div className="mt-3 flex justify-center gap-2">
               <Button variant="ghost" onClick={() => setLimit(limit + 25)}>Show {Math.min(25, results.length - limit)} more</Button>
-              {!queuePage && !searching && tab === "queue" && <Button asChild variant="ghost" className="sm:hidden"><Link href="/queue">Full queue <ArrowRight /></Link></Button>}
+              {!queuePage && !searching && tab === "queue" && <Button asChild variant="ghost" className="sm:hidden"><Link href={queueHref} prefetch={false}>Full queue <ArrowRight /></Link></Button>}
             </div>
           )}
         </section>

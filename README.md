@@ -75,6 +75,10 @@ Known local environment notes:
 
 Home shows Now playing and the first games in Up next. Press `/` to search the whole library by name or Steam ID. Use Start or Resume to change the tracker and Launch or Install to open Steam. Swap works even with empty slots. The outgoing game keeps its notes and play history and takes the incoming game's queue position, or the first available spot for an unqueued or deferred replacement.
 
+Open **Filters** beside Up next on Home or Queue. Combine Installed, Co-op, Steam Deck and a total time limit. Installed respects your PC overrides. Co-op looks for explicit Steam co-op features or tags. Playable+ includes Verified. Time limits use your estimate first, then the community main-story estimate. Games with unknown lengths or open-ended play are excluded when you set a limit.
+
+Filters apply to the whole selected list or search before it is split into pages. Now playing and the co-op rotation stay visible when browsing. Your current filters travel with the Full queue link and survive reloads. Each match retains its original queue number. Choose **Clear filters** to see the full order and reorder games again.
+
 In Up next on Home or Queue, drag the six-dot grip onto another unlocked row. The preview shows the new position. Hold near the screen edge to scroll, or press Escape to cancel. Click or tap the grip to enter any position. Use the arrow buttons or focus the grip and press Up or Down to move one available spot. Locked and deferred games stay in place.
 
 The other actions include top, bottom, notes and parking. Skip offers 1, 7 or 30 days plus the configured skip duration. Timed deferrals return automatically when due. Open Later to bring a game back early or revisit parked games. Recently added covers 30 days.

@@ -8,6 +8,8 @@ export function game(overrides: Partial<GameSummary> = {}): GameSummary {
     steamAppId: overrides.steamAppId ?? 100,
     status: overrides.status ?? "not_started",
     installed: overrides.installed ?? false,
+    supportsCoop: overrides.supportsCoop ?? false,
+    mainStoryHours: overrides.mainStoryHours ?? null,
     currentRotation: overrides.currentRotation ?? false,
     coopRotation: overrides.coopRotation ?? false,
     activityPending: overrides.activityPending ?? false,

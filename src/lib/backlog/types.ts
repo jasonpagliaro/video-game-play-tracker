@@ -150,7 +150,7 @@ export type GameSummary = Pick<
   | "steamid64Owner"
   | "notes"
   | "dnfReason"
->;
+> & { supportsCoop?: boolean };
 
 export type GameStatusHistoryEntry = {
   id: string;

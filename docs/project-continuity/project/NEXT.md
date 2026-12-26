@@ -2,11 +2,11 @@
 
 ## Recommended Next Action
 
-Verify PC pairing and the next daily Steam check in Settings and the database. Then review [Phase 3](PROPOSED_CHANGES.md#roadmap-for-review) with the owner. Start with filters for installed, co-op and verified Deck titles that preserve queue order. Main-story hours do not measure session length.
+Review [Phase 3B](PROPOSED_CHANGES.md#smarter-deferrals-and-queue-health) with the owner. The [MacBook Air bedtime queue](PROPOSED_CHANGES.md#macbook-air-bedtime-queue) is a separate proposal to consider alongside it. Confirm which explicit actions should affect the main queue before implementing that proposal.
 
 ## Current Work Mode
 
-Phases 1, 2 and 2.5 are implemented. The December 26 metadata backfill and first scan were separate from ownership sync. When due, verify the next successful library run in `sync_runs` read-only. A manual sync inside the configured interval may make a scheduled run unnecessary. For PC detection, confirm a new report from the scheduled task. Phase 3 is queued for review.
+Phases 1, 2, 2.5 and 3A are implemented. PC pairing was verified. The December 26 metadata backfill and first scan were separate from ownership sync. When due, verify the next successful library run in `sync_runs` read-only and a subsequent scheduled PC report. A manual sync inside the configured interval may make a scheduled run unnecessary.
 
 ## Boundaries
 

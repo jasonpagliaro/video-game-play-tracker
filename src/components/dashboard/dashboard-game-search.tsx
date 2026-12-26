@@ -16,7 +16,7 @@ export function DashboardGameSearch({ count, query, onSearch }: {
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
       if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey ||
-        document.querySelector('[role="dialog"],[role="menu"]') ||
+        document.querySelector('[role="dialog"],[role="menu"],[role="listbox"],[data-dragging]') ||
         (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable]"))) return;
       event.preventDefault();
       input.current?.focus();

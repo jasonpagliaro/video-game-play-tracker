@@ -38,6 +38,7 @@ import {
 import { parseSteamCsv } from "@/lib/backlog/csv";
 import { calculatePriorityScore, inferBacklogSlot, inferCompletionType } from "@/lib/backlog/inference";
 import { normalizeTitle } from "@/lib/backlog/normalize";
+import { supportsCoop } from "@/lib/backlog/play-filters";
 import {
   buildAddToRotationPatch,
   buildParkForLaterPatch,
@@ -1935,6 +1936,7 @@ function mapGame(row: GameRow): Game {
 
 function mapGameSummary(game: Omit<GameRow, "rawImportMetadata" | "deckPlayabilityRaw">): GameSummary {
   return {
+    supportsCoop: supportsCoop(game.tags),
     id: game.id,
     title: game.title,
     steamAppId: game.steamAppId,

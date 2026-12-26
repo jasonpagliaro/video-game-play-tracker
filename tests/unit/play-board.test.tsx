@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PlayBoard } from "@/components/dashboard/play-board";
 import { buildPlayLibrary, getPlayLists, previewMove } from "@/lib/backlog/play-library";
@@ -15,6 +15,20 @@ const actions = vi.hoisted(() => ({
   boardBatchAction: vi.fn(),
 }));
 vi.mock("@/server/actions/game-actions", () => actions);
+
+// The App Router publishes a fresh search string after native history changes.
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (notify: () => void) => {
+    window.addEventListener("popstate", notify);
+    return () => window.removeEventListener("popstate", notify);
+  };
+  return {
+    useSearchParams() {
+      return new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
+    },
+  };
+});
 
 const now = new Date("2026-12-25T12:00:00Z");
 const tomorrow = new Date("2026-12-26T12:00:00Z");
@@ -33,8 +47,101 @@ const originalHitTest = document.elementFromPoint;
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
   document.elementFromPoint = originalHitTest;
   vi.clearAllMocks();
+});
+
+describe("filtering games", () => {
+  beforeEach(() => {
+    const replace = window.history.replaceState.bind(window.history);
+    vi.spyOn(window.history, "replaceState").mockImplementation((...args) => {
+      replace(...args);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+  });
+
+  const match = { installed: true, supportsCoop: true, steamDeckCompatibilityCategory: "verified", mainStoryHours: 5 } as const;
+  const filteredLibrary = buildPlayLibrary([
+    ...items,
+    game({ id: "Together", queueRank: 1500, ...match }),
+    game({ id: "Long", queueRank: 5000, ...match, estimatedHours: 12 }),
+  ], defaultSettings(), now);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const order = () => Array.from(document.querySelectorAll<HTMLLIElement>("[data-list-game]"), row => row.value);
+
+  it("keeps original positions, playing context and link filters without saving a move", () => {
+    window.history.replaceState(null, "", "/?other=1#games");
+    render(<PlayBoard library={filteredLibrary} />);
+    const initial = order();
+    click("Filters");
+    click("Installed");
+    click("Co-op");
+    fireEvent.click(screen.getByRole("radio", { name: "Verified" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Up to 5 hours" }));
+    click("Show 1 game");
+    expect(order()).toEqual([2]);
+    expect(screen.getByText("Third save")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Full queue" }).getAttribute("href"))
+      .toBe("/queue?installed=1&coop=1&deck=verified&hours=5");
+    expect(screen.queryByRole("button", { name: /Drag .* to reorder|Move Together up/ })).toBeNull();
+    click("Remove Up to 5h filter");
+    expect(order()).toEqual([2, 5]);
+    click("Clear filters");
+    expect(order()).toEqual(initial);
+    expect(window.location.search + window.location.hash).toBe("?other=1#games");
+    expect(screen.getByRole("button", { name: "Drag Together to reorder" })).toBeTruthy();
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+  });
+
+  it("reads deep links and follows same-page navigation without keeping stale filters", () => {
+    window.history.replaceState(null, "", "/queue?installed=1&hours=999&deck=none");
+    render(<PlayBoard library={filteredLibrary} queuePage />);
+    expect(order()).toEqual([2, 5]);
+    expect(screen.getByRole("button", { name: "Remove Installed filter" })).toBeTruthy();
+    window.history.pushState(null, "", "/queue");
+    fireEvent.popState(window);
+    expect(order()).toEqual([1, 2, 3, 4, 5]);
+    expect(screen.queryByRole("group", { name: "Active filters" })).toBeNull();
+  });
+
+  it("filters before pagination and drops bulk selections when the visible set changes", () => {
+    const large = buildPlayLibrary(Array.from({ length: 31 }, (_, i) =>
+      game({ id: "Game " + i, queueRank: (i + 1) * 1000, installed: i >= 29 })), defaultSettings(), now);
+    render(<PlayBoard library={large} queuePage />);
+    click("Select games");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Game 1" }));
+    click("Filters");
+    click("Installed");
+    click("Show 2 games");
+    expect(order()).toEqual([30, 31]);
+    click("Select games");
+    expect(screen.getByText("0 selected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all visible games" }));
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Move selected/ })).toBeNull();
+    click("Clear filters");
+    expect(order()).toHaveLength(25);
+    expect(screen.queryByRole("group", { name: "Edit selected games" })).toBeNull();
+    expect(actions.boardBatchAction).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes an empty filtered list from an empty queue and preserves the search when cleared", () => {
+    render(<PlayBoard library={library} />);
+    click("Filters");
+    click("Installed");
+    click("Show 0 games");
+    expect(screen.getByText("No games in this list match your filters.")).toBeTruthy();
+    expect(document.querySelector("[data-pause-first]")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "724" } });
+    expect(screen.getByText("No games match both your search and filters.")).toBeTruthy();
+    click("Clear filters");
+    expect(screen.getByText("New")).toBeTruthy();
+    expect(screen.queryByText("First")).toBeNull();
+    click("Clear search");
+    expect(order()).toEqual([1, 2, 3]);
+  });
 });
 
 describe("play lists", () => {

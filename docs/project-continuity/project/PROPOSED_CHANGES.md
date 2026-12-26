@@ -8,33 +8,19 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 26, 2026. The owner selected Phases 1, 2 and 2.5. Phase 3 is queued for review.
+Updated December 26, 2026. The owner selected Phases 1, 2, 2.5 and 3A and requested a MacBook Air queue idea for review.
 
 | Phase | State | Scope |
 | --- | --- | --- |
 | 1 | Implemented | [Undo](#undo-the-last-change), drag across sections, multi-select and keyboard shortcuts |
 | 2 | Implemented | [Inbox](#review-new-games-once), Steam activity detection, resume notes and separate co-op rotation |
 | 2.5 | Implemented | Steam metadata repair and backfill, ongoing enrichment, community duration estimates and Windows installation detection |
-| 3A | Proposed first | [Filter for tonight](#filter-for-tonight) by installed status, device, time and group |
-| 3B | Proposed | [Smarter deferrals and queue health](#smarter-deferrals-and-queue-health) |
+| 3A | Implemented | [Filter for tonight](#filter-for-tonight) by installation, co-op, Steam Deck and total length |
+| 3B | Proposed next | [Smarter deferrals and queue health](#smarter-deferrals-and-queue-health) |
+| Unscheduled | Proposed | [MacBook Air bedtime queue](#macbook-air-bedtime-queue) for trying games independently |
 | 3C | Proposed | [Personalized suggestions](#personalized-suggestions) using explicit preferences |
 
 ## Proposed
-
-### Filter for tonight
-
-- title: Filter for tonight
-- date: 2026-12-25
-- proposer: AI
-- problem: Finding a game for a particular device or group requires browsing individual entries or a wide table.
-- evidence: The December 26 backfill found 12 installed and 197 officially Deck Verified games in a 611-game queue. Use co-op support from Steam features independently of the player's co-op rotation and backlog category.
-- proposed change: Begin with installed, co-op and official Deck Verified filters. Add session length, controller preference and mood when coverage is reliable. Keep filters local to the current view.
-- affected files: src/lib/backlog/play-library.ts, src/components/dashboard/play-board.tsx
-- risk level: low
-- rank: P2
-- input level: user required
-- acceptance criteria: Combined filters narrow the list without writing ranks. Clearing them restores every game in its original spot. Unknown Deck status never counts as verified.
-- decision: Proposed third. Validate whether these are the filters the player would use.
 
 ### Smarter deferrals and queue health
 
@@ -49,7 +35,22 @@ Updated December 26, 2026. The owner selected Phases 1, 2 and 2.5. Phase 3 is qu
 - rank: P2
 - input level: user required
 - acceptance criteria: Return only when the selected condition is met. Preserve early return. Never park, remove or demote a game silently.
-- decision: Queued for Phase 3 review.
+- decision: Next for review after Phase 3A.
+
+### MacBook Air bedtime queue
+
+- title: MacBook Air bedtime queue
+- date: 2026-12-26
+- proposer: human
+- problem: The player wants to sample several games at night on a MacBook Air without disturbing the main plan.
+- evidence: The owner requested an independent supplemental queue with a way to act on the main queue. Existing installation data comes from a Windows PC.
+- proposed change: Offer an optional Bedtime list under Queue with its own order. Reuse each library entry and let the player add or remove it from the list, mark it tried and save a brief impression. Offer explicit actions such as Start, Move up in main queue or Defer. Show Mac compatibility when known and allow manual picks. Confirm which actions should carry over before building.
+- affected files: src/app/(app)/queue/page.tsx, src/components/dashboard/play-board.tsx, src/lib/db/repository.ts, src/db/schema.ts
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Adding, trying, reordering or removing a bedtime pick preserves main ranks, locks, deferrals and rotation slots. Steam activity can update play history. Only a deliberate main-queue action changes the plan, with existing safeguards and Undo. Windows installation data never implies Mac availability. Keep Home free of a new permanent panel.
+- decision: Requested as an idea. Scope and priority await review.
 
 ### Personalized suggestions
 
@@ -112,6 +113,21 @@ Updated December 26, 2026. The owner selected Phases 1, 2 and 2.5. Phase 3 is qu
 - decision: Proposed for prioritization.
 
 ## Implemented
+
+### Filter for tonight
+
+- title: Filter for tonight
+- date: 2026-12-25
+- proposer: AI
+- problem: Finding a game for a particular device or group requires browsing individual entries or a wide table.
+- evidence: The December 26 backfill found 12 installed and 197 officially Deck Verified games in a 611-game queue.
+- proposed change: Combine installed, co-op, official Steam Deck status and estimated total length in one optional menu on Home and Queue.
+- affected files: src/lib/backlog/play-library.ts, src/lib/backlog/play-filters.ts, src/components/dashboard/play-board.tsx, src/components/dashboard/play-filters.tsx
+- risk level: low
+- rank: P2
+- input level: user required
+- acceptance criteria: Combined filters narrow the list without writing ranks. Clearing them restores every game in its original spot. Unknown Deck status never counts as verified.
+- decision: Implemented in Phase 3A. No new decision record was needed because filtering only changes the view and retains the existing queue and rotation rules. Session length, controller preference and mood remain outside this release.
 
 ### Undo the last change
 

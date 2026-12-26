@@ -1,4 +1,4 @@
-import { SLOT_LABELS, STATUS_LABELS } from "./constants";
+import { OPEN_ENDED_COMPLETION_TYPES, SLOT_LABELS, STATUS_LABELS } from "./constants";
 import { formatMinutes } from "./format";
 import { isQueueEligible, reorderQueueByCommand, type QueueMove } from "./queue";
 import { isRotationSkipActive } from "./rotation-fill";
@@ -40,9 +40,14 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
       : parked ? "Parked" : null;
 
     const playable = (isQueueEligible(game) || parked) && game.syncState !== "ignored";
+    const finishHours = OPEN_ENDED_COMPLETION_TYPES.includes(completionType) ? null :
+      [game.estimatedHours, game.mainStoryHours].find((hours) => hours != null && Number.isFinite(hours) && hours > 0) ?? null;
     return {
       id, title, steamAppId, status, currentRotation, backlogSlot, completionType, installed,
       coopRotation, resumeNote, skipUntil,
+      supportsCoop: game.supportsCoop ?? false,
+      deck: game.steamDeckCompatibilityCategory ?? "unknown",
+      finishHours,
       manualInstall: game.installOverride != null,
       detectedInstalled: game.detectedInstalled ?? null,
       inboxPending: !!game.inboxPending && playable && !snoozed,

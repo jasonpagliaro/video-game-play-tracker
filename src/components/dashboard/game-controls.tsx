@@ -22,6 +22,7 @@ export type GameDialog =
   | { kind: "replace" | "move" | "note" | "resume" | "finish" | "done_for_now"; game: PlayGame };
 
 export type Controls = {
+  filtered?: boolean;
   busy: boolean;
   full: boolean;
   skipDays: number;
@@ -75,9 +76,11 @@ export function MoreActions({ game, controls }: Props) {
         {!active && <DropdownMenuItem onSelect={() => show({ kind: "resume", game })}><NotebookPen />Where I left off</DropdownMenuItem>}
         {queued && !game.queueLocked && (
           <>
-            <DropdownMenuItem disabled={first === game.id} onSelect={() => run(game, "move_to_top")}><ArrowUpToLine />Move to top</DropdownMenuItem>
-            <DropdownMenuItem disabled={last === game.id} onSelect={() => run(game, "move_to_bottom")}><ArrowDownToLine />Move to bottom</DropdownMenuItem>
-            <DropdownMenuItem disabled={first === last} onSelect={() => show({ kind: "move", game })}><ArrowUpDown />Move to position…</DropdownMenuItem>
+            {!controls.filtered && <>
+              <DropdownMenuItem disabled={first === game.id} onSelect={() => run(game, "move_to_top")}><ArrowUpToLine />Move to top</DropdownMenuItem>
+              <DropdownMenuItem disabled={last === game.id} onSelect={() => run(game, "move_to_bottom")}><ArrowDownToLine />Move to bottom</DropdownMenuItem>
+              <DropdownMenuItem disabled={first === last} onSelect={() => show({ kind: "move", game })}><ArrowUpDown />Move to position…</DropdownMenuItem>
+            </>}
             <DropdownMenuItem onSelect={() => run(game, "remove_from_queue")}><ListMinus />Remove from queue</DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
@@ -125,7 +128,7 @@ export function RowActions({ game, controls, inbox = false }: Props & { inbox?: 
   );
   return (
     <div className="flex items-center gap-1 sm:gap-2 max-[375px]:gap-0 max-[375px]:[&_button]:px-1.5">
-      {queued && (game.queueLocked ? (
+      {queued && !controls.filtered && (game.queueLocked ? (
         <span aria-label="Position locked" title="Position locked"><Lock className="mx-3 size-4 text-muted-foreground" /></span>
       ) : (
         <div className="mr-auto flex sm:mr-2">
@@ -150,7 +153,7 @@ export function RowActions({ game, controls, inbox = false }: Props & { inbox?: 
             ))}
             {game.canSkip && <DropdownMenuItem onSelect={() => run(game, "skip")}><SkipForward />Skip {skipDays} {skipDays === 1 ? "day" : "days"}</DropdownMenuItem>}
             <DropdownMenuSeparator />
-            {!game.queueLocked && game.id !== last && (
+            {!controls.filtered && !game.queueLocked && game.id !== last && (
               <DropdownMenuItem onSelect={() => run(game, "move_to_bottom")}><ArrowDownToLine />Move to bottom</DropdownMenuItem>
             )}
             <DropdownMenuItem onSelect={() => run(game, "park")}><Archive />Park for later</DropdownMenuItem>

@@ -76,7 +76,7 @@ export function useQueueSelection(list: List, visible: PlayGame[], controls: Con
   });
 
   return {
-    list, active, available, ids, all, busy, toggle, toggleAll, submit, help, setHelp,
+    list, active, available, ids, all, busy, toggle, toggleAll, submit, help, setHelp, filtered: controls.filtered,
     start: () => setChosen({ list, ids: [] }), close: () => setChosen(null),
   };
 }
@@ -145,10 +145,12 @@ export function QueueToolbar({ selection: s }: { selection: Selection }) {
               <Button size="sm" disabled={disabled} onClick={() => s.submit("return")}><RotateCcw />Back to queue</Button>
             ) : (
               <>
-                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => s.submit("move_to_top")}
-                  aria-label="Move selected to top"><ArrowUpToLine />Top</Button>
-                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => s.submit("move_to_bottom")}
-                  aria-label="Move selected to bottom"><ArrowDownToLine />Bottom</Button>
+                {!s.filtered && <>
+                  <Button size="sm" variant="secondary" disabled={disabled} onClick={() => s.submit("move_to_top")}
+                    aria-label="Move selected to top"><ArrowUpToLine />Top</Button>
+                  <Button size="sm" variant="secondary" disabled={disabled} onClick={() => s.submit("move_to_bottom")}
+                    aria-label="Move selected to bottom"><ArrowDownToLine />Bottom</Button>
+                </>}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button size="sm" variant="secondary" disabled={disabled}><Clock3 />Defer</Button>

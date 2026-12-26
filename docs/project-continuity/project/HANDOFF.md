@@ -8,7 +8,9 @@ Home and Queue share `PlayBoard` and `buildPlayLibrary`. Start and Resume change
 
 The daily refresh and signed-in Sync now endpoint use the same scheduler. The owner accepts lower frequency when a manual check is available. Preserve that option and avoid unnecessary background polling. Use the [roadmap](PROPOSED_CHANGES.md#roadmap-for-review) for the next review.
 
-Phases 1 and 2 use migration `0005_play_board.sql`. See [decision 0002](DECISIONS/0002-play-board.md) for separate co-op membership, review flags and conditional Undo. Phase 2.5 uses `0006_steam_enrichment.sql`. Start with `src/lib/steam/enrichment.ts`, `store-browse.ts`, `durations.ts` and `src/lib/db/installations.ts`. Keep observation and manual flags separate. See README for Windows setup, credential rotation, checks and removal. Use all six scripts under `tests/integration` against disposable local Postgres. The next product proposal is Phase 3.
+Phases 1 and 2 use migration `0005_play_board.sql`. See [decision 0002](DECISIONS/0002-play-board.md) for separate co-op membership, review flags and conditional Undo. Phase 2.5 uses `0006_steam_enrichment.sql`. Start with `src/lib/steam/enrichment.ts`, `store-browse.ts`, `durations.ts` and `src/lib/db/installations.ts`. Keep observation and manual flags separate. See README for Windows setup, credential rotation, checks and removal. Use all six scripts under `tests/integration` against disposable local Postgres.
+
+Phase 3A filters are view-only. Trace `src/lib/backlog/play-filters.ts`, `play-library.ts` and the dashboard's `play-filters.tsx` and `play-board.tsx`. Compute positions before filtering and apply pagination after it. Use `tests/unit/play-filters.test.ts` and `play-board.test.tsx` for coverage. The proposed MacBook Air list is independent of the Windows installation snapshot.
 
 The Project Continuity System MVP files, self-improvement policy, proposal queue, and local continuity validator are installed.
 
