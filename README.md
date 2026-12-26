@@ -89,6 +89,14 @@ Use **Undo** within 15 seconds of a board change. Only the latest saved change i
 
 Use **Add co-op** or the two-person button to maintain a separate co-op rotation. The solo cap still applies to solo games. Each game can be in one rotation at a time. Use **Where I left off** in a game's menu to save a short reminder for the next session.
 
+### Pick a game for this session
+
+Choose **Pick for me** on Home or Queue. Choose PC, Steam Deck or Mac, then set the time you have. Search and filters still apply across the whole queue. **Installed** always refers to the Windows PC. The separate co-op rotation is included only with the co-op filter. From Bedtime, the picker stays within that list.
+
+Each pick explains why it surfaced. Quick sessions favor familiar games, recent play, resume notes and ready PC installs. Longer sessions make room for a fresh start. Estimates cover the whole game. The tracker has no measured session lengths or remaining-time estimates. Deck picks require Steam Verified or Playable status. Mac picks require a Steam Mac listing.
+
+Open a title for details or choose **Next three** to see more. If fewer games qualify, you see the remaining matches. Suggestions leave both queues, manual decisions, deferrals and Undo untouched.
+
 ### Defer a game
 
 Open **Skip** on a queued game or **Defer** in a playing game's menu. **Next weekend** means the next Saturday at local midnight, including a full week if today is Saturday. **After I finish** lets you choose another unfinished game. Marking it completed releases the waiting game at its reserved rank. Done for now, parking and Steam activity do not count as completion. In **Later**, change the deferral or choose **Back to queue** to return early.
@@ -101,7 +109,7 @@ Go to **Queue → Bedtime** or choose **Add to Bedtime** in a game's menu. Searc
 
 Use the grip, arrow buttons or position picker to arrange Bedtime. Launch opens Steam. **Tried** and the short impression are independent of status and resume notes. Removing a game from Bedtime keeps those details for next time. Only the **Main queue** section of the game menu changes the main plan. Undo is available for 15 seconds after board changes. Impressions are edited directly.
 
-Opening Bedtime checks missing Mac listings in up to six batches of 128 IDs. Each Steam request covers at most 32 games. Missing evidence stays unknown and can retry after a day. Regular Steam enrichment also refreshes these listings.
+Opening Bedtime or selecting Mac in the picker checks missing Mac listings in up to six batches of 128 IDs. Each Steam request covers at most 32 games. Missing evidence stays unknown and can retry after a day. Regular Steam enrichment also refreshes these listings.
 
 **Inbox** appears when there are games to review. It combines new Steam imports and recent play outside both rotations. The regular Steam sync compares consecutive observations from the same account. A new session timestamp or a recent increase of at least ten minutes can trigger a suggestion. It never starts a game for you. Keep or Dismiss clears the suggestion, and the other actions let you play, queue or park the game. Existing libraries start reviewed.
 

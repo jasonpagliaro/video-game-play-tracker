@@ -26,7 +26,7 @@ export function DashboardGameSearch({ count, query, onSearch }: {
   }, []);
 
   return (
-    <div className="relative w-full sm:max-w-md">
+    <div className="relative w-full sm:max-w-md sm:flex-[1_1_16rem]">
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input ref={input} type="search" value={query} aria-label="Search all games" aria-keyshortcuts="/"
         placeholder={`Search ${count.toLocaleString("en-US")} ${count === 1 ? "game" : "games"} or Steam ID`}

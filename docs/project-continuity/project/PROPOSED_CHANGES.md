@@ -8,7 +8,7 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 26, 2026. The owner selected Phase 3B and the MacBook Air queue together. Personalized suggestions move to 3D for review.
+Updated December 26, 2026. Phases 1 through 3D are implemented. The proposals below remain open for review.
 
 | Phase | State | Scope |
 | --- | --- | --- |
@@ -18,24 +18,9 @@ Updated December 26, 2026. The owner selected Phase 3B and the MacBook Air queue
 | 3A | Implemented | [Filter for tonight](#filter-for-tonight) by installation, co-op, Steam Deck and total length |
 | 3B | Implemented | [Smarter deferrals and queue health](#smarter-deferrals-and-queue-health) |
 | 3C | Implemented | [MacBook Air bedtime queue](#macbook-air-bedtime-queue) for trying games independently |
-| 3D | Proposed next | [Personalized suggestions](#personalized-suggestions) using explicit preferences |
+| 3D | Implemented | [Personalized suggestions](#personalized-suggestions) on demand by device and available time |
 
 ## Proposed
-
-### Personalized suggestions
-
-- title: Personalized suggestions
-- date: 2026-12-25
-- proposer: AI
-- problem: Even a filtered queue can leave too many choices.
-- evidence: The library already stores interest, status, duration estimates and device information of varying confidence.
-- proposed change: After filters, offer a short list on demand with one reason per suggestion. Use explicit preferences and deterministic rules.
-- affected files: src/lib/backlog/play-library.ts, src/components/dashboard/play-board.tsx
-- risk level: low
-- rank: P3
-- input level: user required
-- acceptance criteria: Explain each pick, respect deferrals, distinguish estimates from confirmed facts and leave ranks unchanged.
-- decision: Proposed for Phase 3D review. No AI integration or background job is proposed.
 
 ### Refresh achievements without losing prior evidence
 
@@ -83,6 +68,21 @@ Updated December 26, 2026. The owner selected Phase 3B and the MacBook Air queue
 - decision: Proposed for prioritization.
 
 ## Implemented
+
+### Personalized suggestions
+
+- title: Personalized suggestions
+- date: 2026-12-25
+- proposer: AI
+- problem: Even a filtered queue can leave too many choices.
+- evidence: The library already stores interest, status, duration estimates and device information of varying confidence.
+- proposed change: Offer three explained picks on demand based on device, session budget, board filters, explicit preferences and play history.
+- affected files: src/lib/backlog/play-suggestions.ts, src/lib/backlog/play-library.ts, src/components/dashboard/game-picker.tsx
+- risk level: low
+- rank: P3
+- input level: user required
+- acceptance criteria: Explain each pick, respect deferrals, distinguish estimates from confirmed facts and leave ranks unchanged.
+- decision: Implemented in Phase 3D at the owner’s request. No separate decision record is needed because this view uses existing board and Mac evidence rules without new persistent state.
 
 ### Smarter deferrals and queue health
 

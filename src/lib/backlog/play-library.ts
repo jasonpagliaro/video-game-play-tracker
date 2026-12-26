@@ -1,6 +1,6 @@
 import { OPEN_ENDED_COMPLETION_TYPES, SLOT_LABELS, STATUS_LABELS } from "./constants";
 import { formatMinutes } from "./format";
-import { isQueueEligible, reorderQueueByCommand, type QueueMove } from "./queue";
+import { isPlayableStatus, isQueueEligible, reorderQueueByCommand, type QueueMove } from "./queue";
 import { isRotationSkipActive } from "./rotation-fill";
 import type { AppSettings, GameSummary } from "./types";
 
@@ -28,7 +28,8 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
     const coopRotation = !!game.coopRotation;
     const resumeNote = game.resumeNote ?? null;
     const skipUntil = rotationSkipUntil?.getTime() ?? null;
-    const snoozed = isRotationSkipActive(game, now) && isQueueEligible(game);
+    const deferred = isRotationSkipActive(game, now);
+    const snoozed = deferred && isQueueEligible(game);
     const queuePosition = positions.get(id) ?? null;
     const recent = dateAdded && dateAdded.getTime() >= now.getTime() - 30 * DAY;
     const played = playtimeMinutes ? formatMinutes(playtimeMinutes) + " played" : "Unplayed";
@@ -57,6 +58,9 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
       supportsCoop: game.supportsCoop ?? false,
       deck: game.steamDeckCompatibilityCategory ?? "unknown",
       finishHours,
+      personalInterest: game.personalInterest,
+      playedRecently: elapsed != null && elapsed >= 0 && elapsed < 30,
+      suggestible: isPlayableStatus(game) && !deferred && game.syncState !== "missing_from_latest_sync",
       manualInstall: game.installOverride != null,
       detectedInstalled: game.detectedInstalled ?? null,
       inboxPending: !!game.inboxPending && playable && !snoozed,

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ArrowDown, ArrowLeft, ArrowUp, Check, Circle, CircleCheck, Clock3, Ellipsis, ExternalLink,
   Laptop, ListMinus, ListPlus, LoaderCircle, Moon, NotebookPen, Play, Plus, RotateCcw, Search,
@@ -17,11 +17,12 @@ import { Textarea } from "@/components/ui/textarea";
 import type { BedtimeEdit } from "@/lib/backlog/bedtime";
 import { searchDashboardGames } from "@/lib/backlog/dashboard-search";
 import type { PlayGame, PlayLibrary } from "@/lib/backlog/play-library";
-import { checkMacSupportAction } from "@/server/actions/game-actions";
 import { getSteamLaunchUrl, getSteamStoreUrl } from "@/lib/steam/assets";
 import type { Controls } from "./game-controls";
 import { GameIdentityBanner } from "./game-identity-banner";
 import { QueueDragHandle } from "./queue-drag-handle";
+import { GamePicker } from "./game-picker";
+import { useMacListings } from "./use-mac-listings";
 
 type Save = (edit: BedtimeEdit) => Promise<boolean>;
 type Editor = { kind: "add" } | { kind: "move" | "impression"; game: PlayGame };
@@ -47,35 +48,7 @@ type BedtimeProps = {
 };
 
 export function BedtimeView(props: BedtimeProps) {
-  const [listings, setListings] = useState(new Map<number, boolean>());
-  const [checking, setChecking] = useState(true);
-  useEffect(() => {
-    let cancelled = false;
-    async function check() {
-      // Patch only the Mac labels. A router refresh could dismiss an active
-      // Undo, discard an impression draft or reset the selection.
-      for (let batch = 0; batch < 6 && !cancelled; batch++) {
-        const result = await checkMacSupportAction();
-        if (cancelled || !result.listings.length) break;
-        setListings(previous => {
-          const next = new Map(previous);
-          for (const row of result.listings) next.set(row.appid, row.listed);
-          return next;
-        });
-        if (!result.more) break;
-      }
-    }
-    const timer = setTimeout(() => {
-      void check().catch(() => {
-        // Keep unknown labels and retry via normal enrichment.
-      }).finally(() => { if (!cancelled) setChecking(false); });
-    }, 300);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, []);
-  const items = props.library.items.map(game => {
-    const listed = game.steamAppId != null ? listings.get(game.steamAppId) : undefined;
-    return listed !== undefined && game.macSupported == null ? { ...game, macSupported: listed } : game;
-  });
+  const { items, checking } = useMacListings(props.library.items, true);
   return <BedtimeQueue {...props} library={{ ...props.library, items }} checking={checking} />;
 }
 
@@ -100,7 +73,12 @@ export function BedtimeQueue({ library, controls, onBedtime, checking }: Bedtime
             {!!queue.length && <span className="text-base font-normal text-muted-foreground">{queue.length}</span>}
             {busy && <LoaderCircle aria-label="Saving" className="size-4 animate-spin text-primary" />}
           </h1>
-          {!!queue.length && add}
+          {!!queue.length && (
+            <div className="flex items-center gap-2">
+              <GamePicker games={queue} busy={busy} bedtime checking={checking} />
+              {add}
+            </div>
+          )}
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
           Try games on your MacBook. Your main queue stays put unless you choose a main queue action.

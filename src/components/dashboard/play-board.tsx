@@ -22,6 +22,7 @@ import { AppliedFilters, FilterMenu, usePlayFilters } from "./play-filters";
 import { MoreActions, RowActions, type Controls, type GameDialog } from "./game-controls";
 import { ActionDialog } from "./game-dialog";
 import { GameIdentityBanner } from "./game-identity-banner";
+import { GamePicker } from "./game-picker";
 import { QueueDragHandle } from "./queue-drag-handle";
 import { QueueCheck, QueueToolbar, useQueueSelection } from "./queue-selection";
 
@@ -51,7 +52,8 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false }:
   // Resolve positions and the rotation from the full board. Only narrow what
   // is shown, before pagination, including matches deep in the queue.
   const narrow = (games: PlayGame[]) => filtered ? games.filter(game => matchesPlayFilters(game, filters)) : games;
-  const results = narrow(searching ? searchDashboardGames(items, query, { limit: items.length }) : lists[tab]);
+  const matches = searching ? searchDashboardGames(items, query, { limit: items.length }) : items;
+  const results = narrow(searching ? matches : lists[tab]);
   const visible = results.slice(0, limit);
   const reorderable = !filtered && !searching && tab === "queue" &&
     (!queuePage || visible.filter((game) => !game.queueLocked).length > 1);
@@ -161,14 +163,20 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false }:
   );
   return (
     <div data-play-board className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-6 px-4 py-4 sm:gap-8 sm:px-7 sm:py-6 xl:px-10 xl:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {items.length > 0 && <DashboardGameSearch count={items.length} query={query}
           onSearch={(value) => { setQuery(value); setLimit(value.trim() ? 25 : pageSize); }} />}
-        {sync}
-        {queuePage && <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline"><Link href="/queue?view=bedtime"><Moon />Bedtime</Link></Button>
-          <Button asChild variant="ghost"><Link href="/queue?view=table"><Table2 />Sort &amp; bulk edit</Link></Button>
-        </div>}
+        <div className="flex flex-wrap items-center justify-between gap-2 max-sm:w-full sm:gap-3">
+          {!!items.length && (
+            <GamePicker games={matches} busy={busy || selection.active} filters={filters}
+              scope={[...(searching ? ["Search results"] : []), ...chips.map(chip => chip.key === "installed" ? "Installed on PC" : chip.label)]} />
+          )}
+          {sync && <div>{sync}</div>}
+          {queuePage && <>
+            <Button asChild variant="outline"><Link href="/queue?view=bedtime"><Moon />Bedtime</Link></Button>
+            <Button asChild variant="ghost"><Link href="/queue?view=table"><Table2 /><span className="max-[410px]:sr-only">Sort &amp; bulk edit</span></Link></Button>
+          </>}
+        </div>
       </header>
 
       {queuePage && <h1 className="sr-only">Queue</h1>}

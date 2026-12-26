@@ -43,6 +43,22 @@ afterEach(() => {
 });
 
 describe("Bedtime queue", () => {
+  it("uses only Mac listings in Bedtime and preserves its order on close", () => {
+    const { refresh, run, save } = setup();
+    refresh(items.map(item => ({ ...item, macSupported: true })));
+    click("Pick for me");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.queryByRole("radio", { name: "PC" })).toBeNull();
+    const links = () => dialog.getAllByRole("link").map(link => link.getAttribute("href"));
+    const first = links();
+    click("Last one");
+    expect([...first, ...links()].sort()).toEqual(["/games/Current", "/games/First", "/games/Last", "/games/Locked"]);
+    click("Close");
+    expect(screen.getAllByRole("listitem").map(row => row.dataset.bedtimeGame)).toEqual(order);
+    expect(run).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("lets the player limit the picker to Mac listings or add unknown titles by Steam ID", async () => {
     const { save, run, show } = setup();
     expect(screen.getByRole("link", { name: "Main queue" }).getAttribute("href")).toBe("/queue");

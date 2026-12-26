@@ -14,6 +14,8 @@ Phase 3A filters are view-only. Trace `src/lib/backlog/play-filters.ts`, `play-l
 
 For Phase 3B and Bedtime see [decision 0003](DECISIONS/0003-bedtime-and-deferrals.md). Follow `src/lib/backlog/deferrals.ts`, `src/lib/db/bedtime.ts`, `board-undo.ts` and migration 0007. The dedicated view is `/queue?view=bedtime`. Keep PC installation separate from Mac listing evidence. Test on a disposable PostgreSQL database with all migrations, including `tests/integration/bedtime-deferrals.ts`.
 
+Phase 3D uses `src/lib/backlog/play-suggestions.ts` and the dashboard's `game-picker.tsx`. Compute suggestions only while open. Keep ordinary board filters, eligibility and device evidence separate from ranking. The Mac picker and Bedtime share `use-mac-listings.ts`. See `tests/unit/play-suggestions.test.ts`, `play-board.test.tsx` and `bedtime-queue.test.tsx`.
+
 The Project Continuity System MVP files, self-improvement policy, proposal queue, and local continuity validator are installed.
 
 Before changing the project, read `AGENTS.md`, the continuity YAML, purpose, status, next action, user-input gates, handoff notes, decisions, self-improvement policy, and proposal queue.

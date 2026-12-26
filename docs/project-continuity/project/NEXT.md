@@ -2,11 +2,11 @@
 
 ## Recommended Next Action
 
-After using Bedtime and conditional deferrals, review [Phase 3D](PROPOSED_CHANGES.md#personalized-suggestions) with the owner. Prioritize on-demand suggestions that explain each choice without modifying ranks. No recommendation engine is approved yet.
+Check the usefulness of **Pick for me** for a short PC session and a longer session. Review [achievement refresh](PROPOSED_CHANGES.md#refresh-achievements-without-losing-prior-evidence) and [active-game check-ins](PROPOSED_CHANGES.md#add-active-game-check-ins) with the owner before selecting more work.
 
 ## Current Work Mode
 
-Phases 1 through 3C are implemented. PC pairing and the December 26 daily ownership check were verified. The next read-only follow-up is to check Mac listing coverage after the first signed-in Bedtime visit and confirm a subsequent scheduled PC report.
+Phases 1 through 3D are implemented. PC pairing and the December 26 daily ownership check were verified. The next read-only follow-up is to check Mac listing coverage after the first signed-in Mac pick or Bedtime visit and confirm a subsequent scheduled PC report.
 
 ## Boundaries
 

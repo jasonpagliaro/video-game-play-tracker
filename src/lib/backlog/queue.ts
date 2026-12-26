@@ -178,6 +178,11 @@ export function rebalanceQueue(queue: QueueCandidate[], options?: { windowSize?:
 
 export function isQueueEligible(candidate: QueueCandidate) {
   if (candidate.currentRotation || candidate.coopRotation) return false;
+  return isPlayableStatus(candidate);
+}
+
+// Rotations can be suggested for another session but cannot enter Up next.
+export function isPlayableStatus(candidate: Pick<QueueCandidate, "parkedForLater" | "syncState" | "status">) {
   if (candidate.parkedForLater) return false;
   if (candidate.syncState === "ignored") return false;
   if (

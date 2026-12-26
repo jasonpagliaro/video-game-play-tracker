@@ -13,6 +13,8 @@ const actions = vi.hoisted(() => ({
   autoSaveGameFieldAction: vi.fn(),
   saveResumeNoteAction: vi.fn(),
   boardBatchAction: vi.fn(),
+  bedtimeAction: vi.fn(),
+  checkMacSupportAction: vi.fn(),
 }));
 vi.mock("@/server/actions/game-actions", () => actions);
 
@@ -70,6 +72,72 @@ describe("filtering games", () => {
   ], defaultSettings(), now);
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const order = () => Array.from(document.querySelectorAll<HTMLLIElement>("[data-list-game]"), row => row.value);
+
+  it("offers three explainable picks on request and pages without changing the board", () => {
+    render(<PlayBoard library={filteredLibrary} />);
+    const initial = order();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    click("Pick for me");
+    const dialog = within(screen.getByRole("dialog"));
+    const links = () => dialog.getAllByRole("link").map(link => link.getAttribute("href"));
+    const first = links();
+    expect(first).toHaveLength(3);
+    expect(first).toContain("/games/Current");
+    expect(dialog.getByText(/Now playing.*Installed on PC/)).toBeTruthy();
+    click("Next three");
+    expect(new Set([...first, ...links()]).size).toBe(6);
+    click("Previous picks");
+    expect(links()).toEqual(first);
+    click("Next three");
+    fireEvent.click(dialog.getByRole("radio", { name: "15m" }));
+    expect(links()).toContain("/games/Current");
+    fireEvent.click(dialog.getByRole("radio", { name: "Steam Deck" }));
+    expect(links().sort()).toEqual(["/games/Long", "/games/Together"]);
+    expect(dialog.getByText(/Only two games match/)).toBeTruthy();
+    click("Close");
+    expect(order()).toEqual(initial);
+    expect(window.location.search).toBe("");
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+  });
+
+  it("keeps active filters and search, even when only one game qualifies", () => {
+    window.history.replaceState(null, "", "/queue?deck=verified&installed=1&hours=5");
+    render(<PlayBoard library={filteredLibrary} queuePage />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Together" } });
+    click("Pick for me");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("link").getAttribute("href")).toBe("/games/Together");
+    expect(dialog.getByText(/Queue #2.*Deck Verified.*~5h total/)).toBeTruthy();
+    expect(dialog.getByText(/Only one game matches/)).toBeTruthy();
+    click("Close");
+    expect(window.location.search).toBe("?deck=verified&installed=1&hours=5");
+    expect(screen.getByDisplayValue("Together")).toBeTruthy();
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+  });
+
+  it("checks missing Mac listings only on request and reuses them across device changes", async () => {
+    actions.checkMacSupportAction.mockResolvedValueOnce({ listings: [{ appid: 42, listed: true }], more: false });
+    const data = buildPlayLibrary([
+      game({ id: "Notebook", queueRank: 1000, steamAppId: 42 }),
+      game({ id: "Unlisted", queueRank: 2000, steamAppId: 43, installed: true }),
+    ], defaultSettings(), now);
+    render(<PlayBoard library={data} />);
+    click("Pick for me");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(actions.checkMacSupportAction).not.toHaveBeenCalled();
+    const select = (name: string) => fireEvent.click(dialog.getByRole("radio", { name }));
+    select("Mac");
+    expect(dialog.queryByRole("link")).toBeNull();
+    await dialog.findByText(/Mac listed/);
+    select("PC");
+    select("Mac");
+    expect(dialog.getByRole("link").getAttribute("href")).toBe("/games/Notebook");
+    expect(actions.checkMacSupportAction).toHaveBeenCalledTimes(1);
+    expect(data.items[0].macSupported).toBeNull();
+    for (const [name, action] of Object.entries(actions)) {
+      if (name !== "checkMacSupportAction") expect(action).not.toHaveBeenCalled();
+    }
+  });
 
   it("keeps original positions, playing context and link filters without saving a move", () => {
     window.history.replaceState(null, "", "/?other=1#games");
