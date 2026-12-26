@@ -183,6 +183,10 @@ export async function getGames(user: AppUser): Promise<GameSummary[]> {
     const rows = await tx.query.games.findMany({
       // Only fetch the raw Store and Deck payloads on detail reads.
       columns: { rawImportMetadata: false, deckPlayabilityRaw: false },
+      extras: {
+        steamDeckCheckedAt: sql<string | null>`${games.deckPlayabilityRaw} ->> 'steamDeckCheckedAt'`.as("steam_deck_checked_at"),
+        protondbCheckedAt: sql<string | null>`${games.deckPlayabilityRaw} ->> 'protondbCheckedAt'`.as("protondb_checked_at"),
+      },
       where: eq(games.userId, user.id),
       orderBy: [asc(games.queueRank), asc(games.title)],
     });
@@ -190,6 +194,7 @@ export async function getGames(user: AppUser): Promise<GameSummary[]> {
     const achievements = await achievementLookup(tx, user.id);
     const latest = await latestCheckIns(tx, user.id, rows.filter(r => r.currentRotation || r.coopRotation).map(r => r.id));
     return rows.map(row => ({ ...mapGameSummary(row), ...installation(row), dateStarted: row.dateStarted,
+      steamDeckCheckedAt: row.steamDeckCheckedAt, protondbCheckedAt: row.protondbCheckedAt,
       achievementPercent: achievements(row).achievementPercent ?? row.achievementPercent,
       checkIn: latest.get(row.id) ?? null }));
   });
@@ -605,6 +610,22 @@ export async function updateSettings(user: AppUser, next: Partial<AppSettings>) 
   });
 }
 
+function csvDeckUpdate(existing: GameRow, imported: ParsedCsvGame) {
+  const category = imported.steamDeckCompatibilityCategory;
+  if (!category || category === "unknown" || category === existing.steamDeckCompatibilityCategory) return {};
+  // The CSV can replace the category, but never supplies Steam criteria,
+  // evidence of a live Steam check, or a new ProtonDB summary.
+  const raw = { ...existing.deckPlayabilityRaw, ...imported.deckPlayabilityRaw };
+  delete raw.steam;
+  delete raw.steamDeckCheckedAt;
+  return {
+    steamDeckCompatibilityCategory: category,
+    steamDeckCompatibilityItems: null,
+    deckPlayabilityUpdatedAt: imported.deckPlayabilityUpdatedAt,
+    deckPlayabilityRaw: raw,
+  };
+}
+
 export async function applyCsvImport(input: {
   user: AppUser;
   filename: string;
@@ -643,14 +664,7 @@ export async function applyCsvImport(input: {
             releaseYear: row.normalized.releaseYear,
             genres: row.normalized.genres,
             tags: row.normalized.tags,
-            steamDeckCompatibilityCategory: row.normalized.steamDeckCompatibilityCategory,
-            steamDeckCompatibilityItems: row.normalized.steamDeckCompatibilityItems,
-            protondbTier: row.normalized.protondbTier,
-            protondbConfidence: row.normalized.protondbConfidence,
-            protondbScore: row.normalized.protondbScore,
-            protondbReportCount: row.normalized.protondbReportCount,
-            deckPlayabilityUpdatedAt: row.normalized.deckPlayabilityUpdatedAt,
-            deckPlayabilityRaw: row.normalized.deckPlayabilityRaw,
+            ...csvDeckUpdate(existing, row.normalized),
             achievementsUnlocked: row.normalized.achievementsUnlocked,
             achievementsTotal: row.normalized.achievementsTotal,
             achievementPercent: row.normalized.achievementPercent,
@@ -738,6 +752,7 @@ export async function getSteamEnrichmentPlan(user: AppUser) {
     steamAppId: games.steamAppId,
     storeAttemptedAt: games.storeAttemptedAt,
     storeEnrichedAt: games.storeEnrichedAt,
+    protondbAttemptedAt: sql<string | null>`${games.deckPlayabilityRaw} ->> 'protondbAttemptedAt'`,
     currentRotation: games.currentRotation,
     coopRotation: games.coopRotation,
     queueRank: games.queueRank,
@@ -826,6 +841,7 @@ export async function applySteamLibraryImport(input: {
     }).from(games).where(and(eq(games.userId, input.user.id), sql`${games.steamAppId} is not null`));
     const previous = new Map(existing.map((game) => [game.steamAppId, game]));
     const attempted = new Set(input.library.metadataAttemptedAppIds);
+    const protondbAttempted = new Set(input.library.protondbAttemptedAppIds);
     const uniqueGames = new Map(input.library.games.map((game) => [game.steamAppId, game]));
     const rows = Array.from(uniqueGames.values(), (game) => {
       const saved = previous.get(game.steamAppId);
@@ -847,6 +863,8 @@ export async function applySteamLibraryImport(input: {
         userId: input.user.id,
         normalizedTitle: normalizeTitle(game.title),
         storeAttemptedAt: attempted.has(game.steamAppId) || store ? now : null,
+        deckPlayabilityRaw: protondbAttempted.has(game.steamAppId)
+          ? { ...game.deckPlayabilityRaw, protondbAttemptedAt: now.toISOString() } : game.deckPlayabilityRaw,
         storeEnrichedAt: store ? now : null,
         macCheckedAt: game.macSupported != null ? now : null,
         playtimeMinutes,
@@ -908,9 +926,11 @@ export async function applySteamLibraryImport(input: {
               then excluded.steam_deck_compatibility_items
               else coalesce(nullif(excluded.steam_deck_compatibility_items, '[]'::jsonb), games.steam_deck_compatibility_items) end`,
             protondbTier: sql`coalesce(excluded.protondb_tier, games.protondb_tier)`,
-            protondbConfidence: sql`coalesce(excluded.protondb_confidence, games.protondb_confidence)`,
-            protondbScore: sql`coalesce(excluded.protondb_score, games.protondb_score)`,
-            protondbReportCount: sql`coalesce(excluded.protondb_report_count, games.protondb_report_count)`,
+            // Keep each aggregate together. A new tier cannot inherit confidence
+            // or report counts from a previous result.
+            protondbConfidence: sql`case when excluded.protondb_tier is null then games.protondb_confidence else excluded.protondb_confidence end`,
+            protondbScore: sql`case when excluded.protondb_tier is null then games.protondb_score else excluded.protondb_score end`,
+            protondbReportCount: sql`case when excluded.protondb_tier is null then games.protondb_report_count else excluded.protondb_report_count end`,
             deckPlayabilityUpdatedAt: sql`coalesce(excluded.deck_playability_updated_at, games.deck_playability_updated_at)`,
             deckPlayabilityRaw: sql`case when excluded.deck_playability_raw is null then games.deck_playability_raw
               else coalesce(games.deck_playability_raw, '{}'::jsonb) || excluded.deck_playability_raw end`,
@@ -1957,6 +1977,8 @@ function mapGame(row: GameRow): Game {
     protondbScore: row.protondbScore,
     protondbReportCount: row.protondbReportCount,
     deckPlayabilityUpdatedAt: row.deckPlayabilityUpdatedAt,
+    steamDeckCheckedAt: typeof row.deckPlayabilityRaw?.steamDeckCheckedAt === "string" ? row.deckPlayabilityRaw.steamDeckCheckedAt : null,
+    protondbCheckedAt: typeof row.deckPlayabilityRaw?.protondbCheckedAt === "string" ? row.deckPlayabilityRaw.protondbCheckedAt : null,
     deckPlayabilityRaw: row.deckPlayabilityRaw,
     estimatedHours: row.estimatedHours,
     mainStoryHours: row.mainStoryHours,

@@ -16,6 +16,22 @@ function library(...rows: Partial<GameSummary>[]) {
 }
 
 describe("on-demand suggestions", () => {
+  it("uses an actual Steam warning for Playable games without exposing raw data or adjusting positions", () => {
+    const items = library({
+      steamDeckCompatibilityCategory: "playable",
+      steamDeckCompatibilityItems: ["ControllerGlyphsDoNotMatchDeckDevice", "InterfaceTextIsNotLegible"].map(token => ({
+        status: "warning", label: "Old text", locToken: "#SteamDeckVerified_TestResult_" + token, rawDisplayType: 3,
+      })),
+      deckPlayabilityRaw: { private: "data" },
+    }, { steamDeckCompatibilityCategory: "unsupported", protondbTier: "platinum" },
+    { steamDeckCompatibilityCategory: "unknown", protondbTier: "gold" });
+    const picks = suggestGames(items, { device: "deck", minutes: 30 }).picks;
+    expect(picks).toHaveLength(1);
+    expect(picks[0].game).toMatchObject({ deckNote: "Text may be hard to read", queuePosition: 1 });
+    expect(picks[0].game).not.toHaveProperty("deckPlayabilityRaw");
+    expect(items.map(game => game.queuePosition)).toEqual([1, 2, 3]);
+  });
+
   it("pages through distinct explained picks without editing either queue or the player's decisions", () => {
     const items = library(
       { queueLocked: true, bedtimeRank: 2000, bedtimeImpression: "Try again" },

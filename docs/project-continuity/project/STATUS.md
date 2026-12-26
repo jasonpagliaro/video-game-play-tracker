@@ -22,6 +22,10 @@ The continuity install is documentation and validation only. It does not change 
 
 ### December 26, 2026
 
+- Deck picks continue to require Verified or Playable. They can show a specific Steam warning or a conflicting Linux rating. Cards and details qualify sparse, pending, conflicting and older results. Steam and ProtonDB checks now have independent dates in the existing metadata, populated on future syncs. Within the existing Store batch the eight detailed checks prioritize unattempted and least recently attempted games.
+- Before release, 73 games lacked an official category. Of the 32 with Gold or Platinum Linux summaries, 19 had low confidence, three good, nine moderate and one strong. Another 60 games rated Unsupported by Steam had Gold or Platinum Linux summaries. Mac support was known for 664 titles, with 277 listed and none in Bedtime.
+- Validation passed 287 unit tests, nine disposable PostgreSQL suites, lint and a local production build with bundled Geist fonts. Headless Chrome exercised the real picker, ratings and detail components with synthetic evidence at 320, 390 and 1280 pixels. The tests checked caveats, eligibility and horizontal fit. No physical Deck was used.
+
 - Successful Steam imports and automatic or manual refreshes can check up to 12 games for achievements. Game details distinguish CSV progress, the last accepted Steam counts and any later failed check. Settings shows coverage. Migration 0009 keeps Steam counts separate by account and app. Achievement checks leave status, manual choices and both queues untouched.
 - The achievement release passed 269 unit tests, nine disposable PostgreSQL suites, lint and the local production build using bundled Geist fonts. Simulated Steam responses covered separate profiles, superseded refreshes, real zeroes, stronger CSV records, missing data, rate limits and privacy errors. The production baseline was 678 games, 611 ranked and no imported achievement counts. Verify the first live batch after a successful sync.
 

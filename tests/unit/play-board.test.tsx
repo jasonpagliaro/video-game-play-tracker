@@ -68,7 +68,8 @@ describe("filtering games", () => {
   const filteredLibrary = buildPlayLibrary([
     ...items,
     game({ id: "Together", queueRank: 1500, ...match }),
-    game({ id: "Long", queueRank: 5000, ...match, estimatedHours: 12 }),
+    game({ id: "Long", queueRank: 5000, ...match, estimatedHours: 12, protondbTier: "borked",
+      protondbConfidence: "strong", protondbReportCount: 20 }),
   ], defaultSettings(), now);
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const order = () => Array.from(document.querySelectorAll<HTMLLIElement>("[data-list-game]"), row => row.value);
@@ -93,6 +94,7 @@ describe("filtering games", () => {
     expect(links()).toContain("/games/Current");
     fireEvent.click(dialog.getByRole("radio", { name: "Steam Deck" }));
     expect(links().sort()).toEqual(["/games/Long", "/games/Together"]);
+    expect(dialog.getByText(/Deck Verified.*Linux reports differ/)).toBeTruthy();
     expect(dialog.getByText(/Only two games match/)).toBeTruthy();
     click("Close");
     expect(order()).toEqual(initial);

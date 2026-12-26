@@ -31,6 +31,12 @@ export function selectEnrichmentIds(
   return [...additions, ...existing.slice(offset), ...existing.slice(0, offset)].slice(0, PER_APP_LIMIT);
 }
 
+// Rotate the detailed lookups within the existing Store batch. Stable Store
+// ordering would otherwise leave the same 24 of 32 games unchecked each time.
+export function orderDeckChecks(ids: number[], attempts?: ReadonlyMap<number, number>) {
+  return [...ids].sort((a, b) => (attempts?.get(a) ?? 0) - (attempts?.get(b) ?? 0));
+}
+
 type ResolveVanityResponse = {
   response?: {
     success?: number;
@@ -61,6 +67,7 @@ export async function fetchSteamLibraryPreview(
   options: {
     sampleLimit?: number; enrichMetadata?: boolean;
     knownAppIds?: ReadonlySet<number>; enrichmentOrder?: readonly number[];
+    protondbAttempts?: ReadonlyMap<number, number>;
   } = {},
 ): Promise<SteamLibraryPreview> {
   const parsed = parseSteamIdentifier(identifier);
@@ -70,7 +77,8 @@ export async function fetchSteamLibraryPreview(
     games.map((game) => Number(game.appid)), options.knownAppIds ?? new Set(), Date.now(), options.enrichmentOrder,
   );
   const metadata = await fetchSteamStoreMetadataForAppIds(appIds);
-  const deckPlayability = await fetchDeckPlayabilityForAppIds(appIds, {
+  const deckIds = orderDeckChecks(appIds, options.protondbAttempts);
+  const deckPlayability = await fetchDeckPlayabilityForAppIds(deckIds, {
     requestTimeoutMs: 3000, perAppLimit: PER_APP_LIMIT, metadataByAppId: metadata.metadataByAppId,
   });
 
@@ -84,7 +92,7 @@ export async function fetchSteamLibraryPreview(
     deckPlayabilityFailedAppIds: deckPlayability.failedAppIds,
     sampleLimit: options.sampleLimit,
   });
-  return { ...preview, metadataAttemptedAppIds: appIds };
+  return { ...preview, metadataAttemptedAppIds: appIds, protondbAttemptedAppIds: deckIds.slice(0, PER_APP_LIMIT) };
 }
 
 async function resolveVanityUrl(vanity: string) {

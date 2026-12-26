@@ -48,7 +48,8 @@ describe("GameProgressEvidence", () => {
     expect(html).toContain("Estimate basis");
     expect(html).toContain("Game-specific estimate");
     expect(html).toContain("Deck experience");
-    expect(html).toContain("Excellent Deck fit");
+    expect(html).toContain("Verified by Steam");
+    expect(html).toContain("ProtonDB (Linux)");
     expect(html).toContain("Steam");
     expect(html).toContain("Verified");
     expect(html).toContain("ProtonDB");
@@ -59,6 +60,20 @@ describe("GameProgressEvidence", () => {
 
   const render = (fields: Partial<ComponentProps<typeof GameProgressEvidence>["game"]>) =>
     renderToStaticMarkup(createElement(GameProgressEvidence, { game: { ...game, ...fields } }));
+  it("shows separate check dates and conflicts without claiming a workaround", () => {
+    const html = render({
+      steamDeckCompatibilityCategory: "unsupported", steamDeckCompatibilityItems: [],
+      steamDeckCheckedAt: "2026-06-25T12:00:00Z", protondbCheckedAt: "2024-04-15T12:00:00Z",
+      protondbConfidence: "low",
+    });
+    expect(html).toContain("Steam and Linux ratings differ");
+    expect(html).toContain("Unsupported");
+    expect(html).toContain("Platinum · Limited evidence");
+    expect(html).toContain("Jun 25, 2026");
+    expect(html).toContain("Apr 15, 2024 · Older data");
+    expect(html).not.toContain("workaround");
+  });
+
   const synced = {
     achievementsUnlocked: 0, achievementsTotal: 32, achievementPercent: 0,
     achievementSyncedAt: new Date("2026-06-22T12:00:00Z"),

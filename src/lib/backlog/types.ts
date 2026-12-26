@@ -63,6 +63,8 @@ export type Game = {
   protondbConfidence: string | null;
   protondbScore: number | null;
   protondbReportCount: number | null;
+  steamDeckCheckedAt?: string | null;
+  protondbCheckedAt?: string | null;
   deckPlayabilityUpdatedAt: Date | null;
   deckPlayabilityRaw: Record<string, unknown> | null;
   estimatedHours: number | null;
@@ -158,6 +160,8 @@ export type GameSummary = Pick<
   | "protondbConfidence"
   | "protondbScore"
   | "protondbReportCount"
+  | "steamDeckCheckedAt"
+  | "protondbCheckedAt"
   | "deckPlayabilityUpdatedAt"
   | "deckPlayabilityRaw"
   | "lastPlayed"

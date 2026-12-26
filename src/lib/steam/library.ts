@@ -51,6 +51,7 @@ export type SteamLibraryPreviewRow = {
 
 export type SteamLibrarySyncData = {
   metadataAttemptedAppIds?: number[];
+  protondbAttemptedAppIds?: number[];
   identifier: string;
   account: SteamAccountProfile;
   games: SteamLibraryGame[];

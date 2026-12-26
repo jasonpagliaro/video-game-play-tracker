@@ -26,7 +26,7 @@ type SteamDeckCompatibilityPayload = {
 };
 
 type ProtonDbPayload = {
-  tier: string | null;
+  tier: string;
   confidence: string | null;
   score: number | null;
   reportCount: number | null;
@@ -53,12 +53,7 @@ export async function fetchDeckPlayabilityForAppIds(
     const category = options.metadataByAppId?.get(appId)?.steamDeckCompatibilityCategory;
     const official = category ? { category, items: null, raw: { source: "steam_store_browse", category } } : null;
     if (!detailed.has(appId)) {
-      if (official) playabilityByAppId.set(appId, {
-        ...EMPTY_DECK_PLAYABILITY,
-        steamDeckCompatibilityCategory: official.category,
-        deckPlayabilityUpdatedAt: new Date(),
-        deckPlayabilityRaw: { steam: official.raw },
-      });
+      if (official && category !== "unknown") playabilityByAppId.set(appId, makePlayability(official, null));
       return;
     }
     const result = await fetchDeckPlayabilityForAppId(appId, requestTimeoutMs, official);
@@ -72,7 +67,7 @@ export async function fetchDeckPlayabilityForAppIds(
   return { playabilityByAppId, failedAppIds };
 }
 
-export function extractSteamDeckCompatibilityFromHtml(html: string): SteamDeckCompatibilityPayload | null {
+export function extractSteamDeckCompatibilityFromHtml(html: string, expectedAppId?: number): SteamDeckCompatibilityPayload | null {
   const match = html.match(/\sdata-deckcompatibility="([^"]+)"/);
   if (!match) return null;
 
@@ -83,7 +78,7 @@ export function extractSteamDeckCompatibilityFromHtml(html: string): SteamDeckCo
   } catch {
     return null;
   }
-  if (!isRecord(parsed)) return null;
+  if (!isRecord(parsed) || (expectedAppId != null && String(parsed.appid) !== String(expectedAppId))) return null;
 
   const category = normalizeSteamDeckCompatibilityCategory(parsed.resolved_category);
   const items = Array.isArray(parsed.resolved_items)
@@ -98,17 +93,18 @@ export function extractSteamDeckCompatibilityFromHtml(html: string): SteamDeckCo
 }
 
 export function normalizeProtonDbSummary(raw: unknown): ProtonDbPayload | null {
-  if (!isRecord(raw)) return null;
-  const tier = normalizeProtonDbTier(raw.tier ?? raw.bestReportedTier ?? raw.trendingTier);
+  // Best and trending tiers cannot stand in for the aggregate.
+  if (!isRecord(raw) || typeof raw.tier !== "string") return null;
+  const tier = normalizeProtonDbTier(raw.tier);
+  if (!tier || !["borked", "bronze", "silver", "gold", "platinum", "pending"].includes(tier)) return null;
   const score = normalizeFiniteNumber(raw.score);
   const total = normalizeNonnegativeInteger(raw.total);
   const confidence = typeof raw.confidence === "string" && raw.confidence.trim() ? raw.confidence.trim() : null;
-  if (!tier && score == null && total == null && !confidence) return null;
 
   return {
     tier,
     confidence,
-    score,
+    score: tier !== "pending" && score != null && score >= 0 && score <= 1 ? score : null,
     reportCount: total,
     raw,
   };
@@ -129,11 +125,18 @@ async function fetchDeckPlayabilityForAppId(
     }),
   ]);
 
-  const raw: Record<string, unknown> = {};
-  if (steamResult) raw.steam = steamResult.raw;
-  if (protonDbResult) raw.protondb = protonDbResult.raw;
+  const rated = steamResult?.category && steamResult.category !== "unknown" ? steamResult : null;
+  return {
+    failed,
+    playability: rated || protonDbResult ? makePlayability(rated, protonDbResult) : null,
+  };
+}
 
-  const playability: DeckPlayabilityData = {
+function makePlayability(steamResult: SteamDeckCompatibilityPayload | null, protonDbResult: ProtonDbPayload | null): DeckPlayabilityData {
+  const now = new Date();
+  // The database merges these keys. Only advance the date for the source
+  // that actually supplied a rating, including Steam-only Store Browse checks.
+  return {
     ...EMPTY_DECK_PLAYABILITY,
     steamDeckCompatibilityCategory: steamResult?.category ?? null,
     steamDeckCompatibilityItems: steamResult?.items ?? null,
@@ -141,21 +144,11 @@ async function fetchDeckPlayabilityForAppId(
     protondbConfidence: protonDbResult?.confidence ?? null,
     protondbScore: protonDbResult?.score ?? null,
     protondbReportCount: protonDbResult?.reportCount ?? null,
-    deckPlayabilityUpdatedAt: new Date(),
-    deckPlayabilityRaw: Object.keys(raw).length ? raw : null,
-  };
-
-  const hasData =
-    playability.steamDeckCompatibilityCategory ||
-    playability.steamDeckCompatibilityItems ||
-    playability.protondbTier ||
-    playability.protondbConfidence ||
-    playability.protondbScore != null ||
-    playability.protondbReportCount != null;
-
-  return {
-    failed,
-    playability: hasData ? playability : null,
+    deckPlayabilityUpdatedAt: now,
+    deckPlayabilityRaw: {
+      ...(steamResult && { steam: steamResult.raw, steamDeckCheckedAt: now.toISOString() }),
+      ...(protonDbResult && { protondb: protonDbResult.raw, protondbCheckedAt: now.toISOString() }),
+    },
   };
 }
 
@@ -165,7 +158,7 @@ async function fetchSteamDeckCompatibility(appId: number, requestTimeoutMs: numb
   url.searchParams.set("l", "english");
   const response = await fetchWithTimeout(url, requestTimeoutMs);
   if (!response.ok) throw new Error(`Steam Deck compatibility request failed with HTTP ${response.status}.`);
-  return extractSteamDeckCompatibilityFromHtml(await response.text());
+  return extractSteamDeckCompatibilityFromHtml(await response.text(), appId);
 }
 
 async function fetchProtonDbSummary(appId: number, requestTimeoutMs: number) {
@@ -209,11 +202,12 @@ function decodeHtmlAttribute(value: string) {
 }
 
 function normalizeFiniteNumber(value: unknown) {
+  if (typeof value !== "number" && !(typeof value === "string" && value.trim())) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
 function normalizeNonnegativeInteger(value: unknown) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.trunc(parsed) : null;
+  const parsed = normalizeFiniteNumber(value);
+  return parsed != null && Number.isInteger(parsed) && parsed >= 0 && parsed <= 2_147_483_647 ? parsed : null;
 }

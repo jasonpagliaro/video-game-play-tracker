@@ -7,7 +7,8 @@ import { POST } from "../../src/app/api/steam/installations/route";
 import { getSteamCoverage, pairInstallationDevice } from "../../src/lib/db/installations";
 import { withUserDb } from "../../src/lib/db/client";
 import { sql } from "drizzle-orm";
-import { applySteamLibraryImport, getGames, getGame, getSettings, getSteamEnrichmentPlan, setInstalled } from "../../src/lib/db/repository";
+import { applyCsvImport, applySteamLibraryImport, getGames, getGame, getSettings, getSteamEnrichmentPlan, setInstalled } from "../../src/lib/db/repository";
+import type { DeckPlayabilityData } from "../../src/lib/steam/deck-playability";
 import { buildSteamLibraryPreview } from "../../src/lib/steam/library";
 import { refreshMainStoryTimes } from "../../src/lib/steam/durations";
 
@@ -73,7 +74,12 @@ async function main() {
     otherEntry.tags = ["Puzzle", "Single-player"];
     otherEntry.steamReviewScore = 94;
     otherEntry.releaseYear = 2020;
-    await applySteamLibraryImport({ user, library: { ...preview, metadataAttemptedAppIds: [10, 20] }, decision: "review" });
+    await applySteamLibraryImport({ user, library: {
+      ...preview, metadataAttemptedAppIds: [10, 20], protondbAttemptedAppIds: [10],
+    }, decision: "review" });
+    const attempts = (await getSteamEnrichmentPlan(user)).protondbAttempts;
+    assert.ok(attempts.has(10));
+    assert.ok(!attempts.has(20));
     const saved = (await getGame(user, a.id))!;
     assert.deepEqual([saved.completionType, saved.backlogSlot, saved.steamReviewScore, saved.steamDeckCompatibilityCategory,
       saved.priorityScore, saved.personalInterest, saved.estimatedHours, saved.resumeNote, saved.queueRank],
@@ -92,6 +98,59 @@ async function main() {
     const enriched = (await getGame(user, b.id))!;
     assert.equal(enriched.mainStoryHours, 7);
     assert.equal(enriched.queueRank, b.queueRank);
+
+    const syncDeck = async (change: Partial<DeckPlayabilityData>) => {
+      const next = library();
+      Object.assign(next.games.find(game => game.steamAppId === b.steamAppId)!, change);
+      await applySteamLibraryImport({ user, library: next, decision: "review" });
+      const summary = (await getGames(user)).find(game => game.id === b.id)!;
+      const detail = (await getGame(user, b.id))!;
+      assert.equal(summary.deckPlayabilityRaw, null);
+      assert.equal(summary.steamDeckCheckedAt, detail.steamDeckCheckedAt);
+      assert.equal(summary.protondbCheckedAt, detail.protondbCheckedAt);
+      assert.equal(summary.queueRank, b.queueRank);
+      return detail;
+    };
+    const early = "2026-01-01T00:00:00.000Z";
+    const later = "2026-12-01T00:00:00.000Z";
+    await syncDeck({
+      steamDeckCompatibilityCategory: "playable",
+      protondbTier: "gold", protondbConfidence: "strong", protondbReportCount: 72, protondbScore: 0.9,
+      deckPlayabilityUpdatedAt: new Date(early),
+      deckPlayabilityRaw: { steamDeckCheckedAt: early, protondbCheckedAt: early, protondb: { tier: "gold" } },
+    });
+    const steamOnly = await syncDeck({
+      steamDeckCompatibilityCategory: "verified", deckPlayabilityUpdatedAt: new Date(later),
+      deckPlayabilityRaw: { steamDeckCheckedAt: later, steam: { category: "verified" } },
+    });
+    assert.deepEqual([steamOnly.steamDeckCheckedAt, steamOnly.protondbCheckedAt], [later, early]);
+    assert.deepEqual([steamOnly.protondbTier, steamOnly.protondbConfidence, steamOnly.protondbScore,
+      steamOnly.protondbReportCount], ["gold", "strong", 0.9, 72]);
+
+    const latest = "2026-12-02T00:00:00.000Z";
+    const communityOnly = await syncDeck({
+      protondbTier: "silver", deckPlayabilityUpdatedAt: new Date(latest),
+      deckPlayabilityRaw: { protondbCheckedAt: latest, protondb: { tier: "silver" } },
+    });
+    assert.deepEqual([communityOnly.steamDeckCheckedAt, communityOnly.protondbCheckedAt], [later, latest]);
+    assert.deepEqual([communityOnly.protondbTier, communityOnly.protondbConfidence, communityOnly.protondbScore,
+      communityOnly.protondbReportCount], ["silver", null, null, null]);
+    assert.equal(communityOnly.steamDeckCompatibilityCategory, "verified");
+    await applyCsvImport({ user, filename: "no-deck.csv", decision: "review",
+      csvText: `appid,title\n${b.steamAppId},${b.title}` });
+    const afterCsv = (await getGame(user, b.id))!;
+    assert.deepEqual(afterCsv.deckPlayabilityRaw, communityOnly.deckPlayabilityRaw);
+    assert.equal(afterCsv.steamDeckCompatibilityCategory, "verified");
+    assert.equal(afterCsv.protondbTier, "silver");
+    assert.equal(afterCsv.queueRank, b.queueRank);
+    await applyCsvImport({ user, filename: "with-deck.csv", decision: "review",
+      csvText: `appid,title,steam deck\n${b.steamAppId},${b.title},playable` });
+    const changedCsv = (await getGame(user, b.id))!;
+    assert.equal(changedCsv.steamDeckCompatibilityCategory, "playable");
+    assert.equal(changedCsv.steamDeckCheckedAt, null);
+    assert.equal(changedCsv.protondbCheckedAt, latest);
+    assert.equal(changedCsv.protondbTier, "silver");
+    assert.equal(changedCsv.queueRank, b.queueRank);
     console.log("Steam enrichment, retry, install pairing, permissions and preservation passed.");
   } finally {
     globalThis.fetch = original;

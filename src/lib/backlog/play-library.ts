@@ -4,6 +4,7 @@ import { formatMinutes } from "./format";
 import { isPlayableStatus, isQueueEligible, reorderQueueByCommand, type QueueMove } from "./queue";
 import { isRotationSkipActive } from "./rotation-fill";
 import type { AppSettings, GameSummary } from "./types";
+import { deckPickNote } from "@/lib/steam/deck-playability";
 
 const DAY = 86_400_000;
 
@@ -60,6 +61,7 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
       playedOnMac: game.playedOnMac ?? false,
       supportsCoop: game.supportsCoop ?? false,
       deck: game.steamDeckCompatibilityCategory ?? "unknown",
+      deckNote: deckPickNote(game, now),
       finishHours,
       personalInterest: game.personalInterest,
       playedRecently: elapsed != null && elapsed >= 0 && elapsed < 30,

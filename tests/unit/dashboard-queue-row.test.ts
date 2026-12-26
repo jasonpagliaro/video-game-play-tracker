@@ -75,6 +75,17 @@ describe("DashboardQueueRow", () => {
     expect(html).not.toContain("<img");
   });
 
+  it("keeps a pending Linux summary neutral and never invents a Steam verdict", () => {
+    const html = renderToStaticMarkup(createElement(DashboardQueueRow, {
+      game: { ...game, steamDeckCompatibilityCategory: "unknown", protondbTier: "pending", protondbScore: 0.99 },
+      position: 3,
+    }));
+    expect(html).toContain("Deck status unknown");
+    expect(html).toContain("Linux rating pending");
+    expect(html).not.toContain("99%");
+    expect(html).not.toContain("poor");
+  });
+
   it("renders the official Steam Deck tag on queue rows when available", () => {
     const html = renderToStaticMarkup(
       createElement(DashboardQueueRow, {
@@ -93,9 +104,8 @@ describe("DashboardQueueRow", () => {
     expect(html).toContain('data-dashboard-deck-badge="playability"');
     expect(html).toContain('data-dashboard-deck-summary="playability"');
     expect(html).toContain("Steam Deck Playable");
-    expect(html).toContain("Good with minor caveats");
-    expect(html).toContain("Steam Deck: Playable");
-    expect(html).toContain("ProtonDB: Gold");
+    expect(html).toContain("Playable with caveats");
+    expect(html).toContain("ProtonDB (Linux) · Gold");
     expect(html).toContain("78%");
     expect(html).toContain("20 reports");
     expect(html).not.toContain("Deck experience");

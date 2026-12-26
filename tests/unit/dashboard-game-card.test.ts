@@ -173,13 +173,12 @@ describe("DashboardGameCard", () => {
     expect(html).toContain("Steam Deck Verified");
     expect(html.indexOf("Steam Deck Verified")).toBeLessThan(html.indexOf("Short / Palate Cleanser"));
     expect(html).toContain("Steam Deck compatibility");
-    expect(html).toContain("Fit");
     expect(html).toContain("Steam");
     expect(html).toContain("ProtonDB");
     expect(html).toContain("grid-cols-[3.625rem_minmax(0,1fr)]");
     expect(html).not.toContain("Open Steam Deck compatibility details");
     expect(html).not.toContain("Extra");
-    expect(html).toContain("Excellent Deck fit");
+    expect(html).not.toContain("Excellent Deck fit");
     expect(html).toContain("Verified");
     expect(html).toContain("Platinum");
     expect(html).toContain("91%");
@@ -190,7 +189,7 @@ describe("DashboardGameCard", () => {
     expect(html).not.toContain("Default controller config works");
   });
 
-  it("falls back to a ProtonDB badge when only community Deck data exists", () => {
+  it("keeps Deck status unknown even with positive Linux reports", () => {
     const html = renderToStaticMarkup(
       createElement(DashboardGameCard, {
         game: {
@@ -203,8 +202,9 @@ describe("DashboardGameCard", () => {
       }),
     );
 
-    expect(html).toContain("ProtonDB Gold");
-    expect(html).toContain("Community reports are strong");
+    expect(html).toContain("Deck status unknown");
+    expect(html).toContain("Linux rating only");
+    expect(html).not.toContain("Steam Deck Verified");
     expect(html).toContain("ProtonDB");
     expect(html).toContain("Gold");
     expect(html).toContain("78%");

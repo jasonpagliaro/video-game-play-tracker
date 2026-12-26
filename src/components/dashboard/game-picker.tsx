@@ -155,7 +155,7 @@ export function GamePicker({ games, busy, filters = EMPTY_FILTERS, scope = [], b
 function pickDetails(game: PlayGame, device: PickDevice, forced: boolean) {
   const place = device === "mac" && game.bedtimeRank != null ? (game.bedtimeTried ? "Bedtime" : "Untried in Bedtime")
     : forced ? "You picked this next" : game.queuePosition != null ? `Queue #${game.queuePosition}` : game.state;
-  const support = device === "deck" ? game.deck === "verified" ? "Deck Verified" : "Deck Playable"
+  const support = device === "deck" ? [game.deck === "verified" ? "Deck Verified" : "Deck Playable", game.deckNote].filter(Boolean).join(" · ")
     : device === "mac" ? game.playedOnMac ? "Played on Mac" : "Mac listed"
     : game.installed ? "Installed on PC" : game.manualInstall || game.detectedInstalled === false ? "Needs install" : "Install unknown";
   const hours = game.finishHours;

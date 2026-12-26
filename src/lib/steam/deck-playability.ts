@@ -60,14 +60,6 @@ const PROTONDB_TIER_LABELS: Record<string, string> = {
   platinum: "Platinum",
 };
 
-const PROTONDB_TIER_RANK: Record<string, number> = {
-  borked: 0,
-  bronze: 1,
-  silver: 2,
-  gold: 3,
-  platinum: 4,
-};
-
 const STEAM_DECK_ITEM_LABELS: Record<string, string> = {
   SteamDeckVerified_TestResult_DefaultConfigurationIsPerformant: "Default configuration performs well",
   SteamDeckVerified_TestResult_DefaultControllerConfigFullyFunctional: "Default controller config works",
@@ -107,12 +99,12 @@ export function getSteamDeckCompatibilityCategoryLabel(category: SteamDeckCompat
 export function normalizeProtonDbTier(value: unknown) {
   if (value == null || value === "") return null;
   const normalized = String(value).trim().toLowerCase();
-  return PROTONDB_TIER_LABELS[normalized] ? normalized : normalized || null;
+  return normalized || null;
 }
 
 export function getProtonDbTierLabel(tier: string | null | undefined) {
-  if (!tier) return "No reports";
-  return PROTONDB_TIER_LABELS[tier] ?? titleCase(tier);
+  if (!tier) return "No rating";
+  return Object.hasOwn(PROTONDB_TIER_LABELS, tier) ? PROTONDB_TIER_LABELS[tier] : titleCase(tier);
 }
 
 export function normalizeSteamDeckCompatibilityItem(input: {
@@ -143,23 +135,79 @@ export function hasDeckPlayabilityData(
   );
 }
 
-export function getDeckExperienceLabel(
-  game: Pick<DeckPlayabilityData, "steamDeckCompatibilityCategory" | "protondbTier" | "protondbConfidence">,
-) {
-  const tierRank = protonDbTierRank(game.protondbTier);
-  const confidence = game.protondbConfidence?.toLowerCase() ?? null;
-  const strongCommunity = tierRank >= 3 && (!confidence || confidence === "strong" || confidence === "moderate");
+type DeckEvidence = Pick<DeckPlayabilityData, "steamDeckCompatibilityCategory" | "protondbTier" | "protondbConfidence"> &
+  Partial<Pick<DeckPlayabilityData, "steamDeckCompatibilityItems" | "protondbReportCount" | "deckPlayabilityUpdatedAt">> &
+  { steamDeckCheckedAt?: string | null; protondbCheckedAt?: string | null };
 
-  if (game.steamDeckCompatibilityCategory === "verified" && strongCommunity) return "Excellent Deck fit";
-  if (game.steamDeckCompatibilityCategory === "verified") return "Officially verified";
-  if (game.steamDeckCompatibilityCategory === "playable" && strongCommunity) return "Good with minor caveats";
-  if (game.steamDeckCompatibilityCategory === "playable") return "Playable with caveats";
-  if (game.steamDeckCompatibilityCategory === "unsupported" && tierRank >= 3) return "Community workaround likely";
-  if (game.steamDeckCompatibilityCategory === "unsupported") return "Poor Deck fit";
-  if (tierRank >= 3) return "Community reports are strong";
-  if (tierRank >= 1) return "Community reports are mixed";
-  if (game.protondbTier) return "Community reports are poor";
-  return "Deck experience unknown";
+// A legacy shared timestamp is only an upper bound. A recent Steam check
+// cannot establish when the tracker last saw a ProtonDB summary.
+const OLD_CHECK_MS = 90 * 86_400_000;
+
+function isOlderCheck(stamp: string | null | undefined, shared: Date | null | undefined, now: Date) {
+  const checked = stamp ? Date.parse(stamp) : NaN;
+  const latest = Number.isFinite(checked) ? checked : shared?.getTime();
+  return latest != null && now.getTime() - latest >= OLD_CHECK_MS;
+}
+
+// The title-level ProtonDB summary covers Linux generally. It can explain a
+// difference in reports, but never upgrades or downgrades Steam's Deck rating.
+export function assessDeck(game: DeckEvidence, now = new Date()) {
+  const category = game.steamDeckCompatibilityCategory ?? "unknown";
+  const tier = normalizeProtonDbTier(game.protondbTier);
+  const count = game.protondbReportCount;
+  const confidence = game.protondbConfidence?.trim().toLowerCase();
+  const steamOld = category !== "unknown" && isOlderCheck(game.steamDeckCheckedAt, game.deckPlayabilityUpdatedAt, now);
+  const communityOld = !!tier && isOlderCheck(game.protondbCheckedAt, game.deckPlayabilityUpdatedAt, now);
+  const rated = !!tier && Object.hasOwn(PROTONDB_TIER_LABELS, tier) && count !== 0;
+  const limited = count == null || count < 2 || !["strong", "good", "moderate"].includes(confidence ?? "");
+  const differs = rated && (category === "unsupported" && (tier === "gold" || tier === "platinum") ||
+    (category === "verified" || category === "playable") && (tier === "bronze" || tier === "borked"));
+
+  let label: string;
+  if (differs) label = "Steam and Linux ratings differ";
+  else if (category === "verified") label = "Verified by Steam";
+  else if (category === "playable") label = "Playable with caveats";
+  else if (category === "unsupported") label = "Unsupported by Steam";
+  else if (tier === "pending" && count !== 0) label = "Linux rating pending";
+  else if (!rated) label = "Deck status unknown";
+  else if (limited) label = "Limited Linux evidence";
+  else label = "Linux rating only";
+
+  const communityNote = count === 0 ? "No reports" : tier === "pending" ? "Pending" :
+    !rated ? null : limited ? "Limited evidence" : null;
+  return { label, differs, communityNote, steamOld, communityOld };
+}
+
+export function getDeckExperienceLabel(game: DeckEvidence, now?: Date) {
+  const { label, steamOld, communityOld } = assessDeck(game, now);
+  return [label, steamOld && "Older Steam rating", communityOld && "Older Linux data"].filter(Boolean).join(" · ");
+}
+
+// Show the most consequential applicable warning in the compact picker.
+// Match Steam tokens because the saved display labels can change over time.
+const PICK_WARNINGS = [
+  ["DefaultConfigurationIsNotPerformant", "Performance issues"],
+  ["DefaultControllerConfigNotFullyFunctional", "Controller setup may be needed"],
+  ["InterfaceTextIsNotLegible", "Text may be hard to read"],
+  ["LauncherInteractionIssues", "Launcher may need touch input"],
+  ["TextInputDoesNotAutomaticallyInvokesKeyboard", "May need the on-screen keyboard"],
+  ["ControllerGlyphsDoNotMatchDeckDevice", "Button prompts may differ"],
+] as const;
+
+export function deckPickNote(game: DeckEvidence, now: Date) {
+  const category = game.steamDeckCompatibilityCategory;
+  if (category !== "verified" && category !== "playable") return null;
+  const { differs, steamOld, communityOld, communityNote } = assessDeck(game, now);
+  if (steamOld) return "Older Steam rating";
+  if (differs) {
+    if (communityOld) return "Older Linux reports differ";
+    return communityNote ? "Limited Linux reports differ" : "Linux reports differ";
+  }
+  if (category !== "playable") return null;
+  const warning = PICK_WARNINGS.find(([token]) => game.steamDeckCompatibilityItems?.some(
+    item => item.status === "warning" && item.locToken?.endsWith("_" + token),
+  ));
+  return warning?.[1] ?? "Check Steam’s caveats";
 }
 
 export function formatProtonDbScore(score: number | null | undefined) {
@@ -191,10 +239,6 @@ function labelForLocToken(locToken: string) {
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/_/g, " ")
     .trim();
-}
-
-function protonDbTierRank(tier: string | null | undefined) {
-  return tier ? PROTONDB_TIER_RANK[tier] ?? -1 : -1;
 }
 
 function titleCase(value: string) {

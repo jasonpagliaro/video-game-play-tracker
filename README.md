@@ -167,6 +167,12 @@ Set `CRON_SECRET` in Vercel. The cron route requires `Authorization: Bearer $CRO
 
 **Sync now** checks saved, enabled Steam accounts on demand even when automatic checks are off. The authenticated `POST /api/import/steam/refresh` uses the signed-in user's saved profile and import preferences. Each refresh checks the entire owned library and processes up to 200 games per database batch. Only new titles qualify for automatic queue insertion.
 
+### Steam Deck picks
+
+**Pick for me** on Steam Deck includes only Verified or Playable games. Playable picks highlight a Steam warning when available, such as small text or controller setup. Game details separate the Steam Deck rating from ProtonDB's general Linux summary. A high Linux rating alone cannot establish Deck support or a working workaround.
+
+The tracker dates each source separately as it receives new ratings. A check at least 90 days old gets an age warning. A previous combined update date cannot establish a recent check for either source. Weak or missing confidence, a missing count or fewer than two reports limits how much weight to give a Linux summary.
+
 ### Achievements
 
 Open a game's **Steam and progress** section to see its unlocked count, total, percentage and source. The Steam date is the last successful achievement check. If Steam returns private, incomplete or unavailable data or a request fails, the previous result stays visible alongside the latest check status. CSV progress stays available until Steam supplies a usable result. Even 100% leaves completion, rotations and queue order up to you.

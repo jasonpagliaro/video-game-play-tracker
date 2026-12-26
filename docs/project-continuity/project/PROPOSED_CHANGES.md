@@ -8,7 +8,7 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 26, 2026. The remaining proposal concerns how Deck recommendations describe the evidence.
+Updated December 26, 2026. The next three ideas are ranked for review. Each fits inside an existing workflow and leaves Home free of new panels.
 
 | Phase | State | Scope |
 | --- | --- | --- |
@@ -21,8 +21,59 @@ Updated December 26, 2026. The remaining proposal concerns how Deck recommendati
 | 3D | Implemented | [Personalized suggestions](#personalized-suggestions) on demand by device and available time |
 | Follow-up | Implemented | [Active-game check-ins](#add-active-game-check-ins) with optional milestones and ratings |
 | Follow-up | Implemented | [Steam achievements](#refresh-achievements-without-losing-prior-evidence) with dated progress and coverage |
+| Follow-up | Implemented | [Deck ratings](#qualify-deck-recommendations) with separate Steam and Linux evidence |
+| 4A | Proposed | [Act on a pick](#act-on-a-pick) without losing the other suggestions |
+| 4B | Proposed | [Try a few games at bedtime](#try-a-few-games-at-bedtime) starting from an empty list |
+| 4C | Proposed | [Return to the same queue position](#return-to-the-same-queue-position) after viewing details |
 
 ## Proposed
+
+### Act on a pick
+
+- title: Act on a pick
+- date: 2026-12-26
+- proposer: AI
+- problem: Choosing a suggestion means leaving the picker to take action. Returning to the previous group takes more navigation.
+- evidence: GamePicker renders a detail link for each suggestion and resets the page on open. PlayBoard already has Steam handoff, rotation and swap controls.
+- proposed change: Offer a Steam shortcut beside each suggestion and a separate Start or Swap action using the existing rotation controls. Prefer a device-neutral Steam link outside the paired PC.
+- affected files: src/components/dashboard/game-picker.tsx, src/components/dashboard/play-board.tsx, tests/unit/play-board.test.tsx
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Launch and Install leave both queues and rotations untouched. Cancel preserves device, time, page and focus. Starting at capacity requires an explicit swap. Existing stale checks and Undo work at mobile and desktop widths.
+- decision: Proposed first. It shortens the path from choosing a game to playing it on every device.
+
+### Try a few games at bedtime
+
+- title: Try a few games at bedtime
+- date: 2026-12-26
+- proposer: AI
+- problem: An empty Bedtime list has no suggestions. Adding several games means reopening the dialog for each title.
+- evidence: BedtimeQueue only renders GamePicker for a nonempty list. The December 26 library had 277 Steam Mac listings and no Bedtime entries.
+- proposed change: Offer three Mac-listed suggestions from the eligible library on request. Let the player select one or more to add to Bedtime together. Keep manual search and the Apple silicon caveat.
+- affected files: src/components/dashboard/bedtime-queue.tsx, src/components/dashboard/game-picker.tsx, src/lib/backlog/play-suggestions.ts, tests/unit/bedtime-queue.test.tsx
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Empty Bedtime works without setup. Exclude existing picks, deferred games and unknown Mac support from suggestions. Only selected titles enter Bedtime. No main ranks, locks, deferrals or rotation slots change. Undo removes only the new picks.
+- decision: Proposed second. It makes the supplemental queue useful on the first visit.
+
+### Return to the same queue position
+
+- title: Return to the same queue position
+- date: 2026-12-26
+- proposer: AI
+- problem: A long queue is awkward to browse after a detail visit or reload.
+- evidence: Queue shows 25 games at a time. The tab, query and number of rows shown live in component state. Reaching the end of a 611-game unfiltered list can take 24 clicks. Filters already use the URL.
+- proposed change: Restore the originating tab, search, filters, visible range and keyboard focus using a game ID. Add a jump-to-position control for the full queue.
+- affected files: src/components/dashboard/play-board.tsx, src/components/dashboard/play-filters.tsx, src/app/(app)/games/[id]/page.tsx, tests/unit/play-board.test.tsx
+- risk level: low
+- rank: P3
+- input level: user required
+- acceptance criteria: Return from a deep result on desktop or mobile without repeatedly loading rows. A moved or missing game falls back safely. Never restore bulk selections, issue a reorder or alter saved ranks.
+- decision: Proposed third. This removes navigation friction in large queues.
+
+## Implemented
 
 ### Qualify Deck recommendations
 
@@ -30,16 +81,14 @@ Updated December 26, 2026. The remaining proposal concerns how Deck recommendati
 - date: 2026-12-06
 - proposer: AI
 - problem: A strong-sounding verdict can rely solely on a general Linux tier.
-- evidence: The community-only high-tier branch ignores weak confidence.
+- evidence: The December 26 library included 19 low-confidence Gold or Platinum summaries with unknown Deck status, 38 pending summaries and 60 Unsupported games with Gold or Platinum Linux ratings.
 - proposed change: Keep official and community assessments visible separately and qualify weak or stale evidence.
-- affected files: src/lib/steam/deck-playability.ts, src/components/dashboard/deck-playability.tsx
+- affected files: src/lib/steam/deck-playability.ts, src/lib/steam/deck-playability-fetch.ts, src/lib/db/repository.ts, src/components/dashboard/deck-playability.tsx, src/components/dashboard/game-picker.tsx
 - risk level: low to medium
 - rank: P3
 - input level: user required
 - acceptance criteria: Unknown official status, weak community evidence and conflicting sources have distinct card labels.
-- decision: Proposed for prioritization.
-
-## Implemented
+- decision: Implemented December 26 at the owner's request. See decision 0006 for source dates, caveats and the existing eligibility rule.
 
 ### Refresh achievements without losing prior evidence
 

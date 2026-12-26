@@ -20,6 +20,10 @@ Active-game check-ins use migration 0008 and [decision 0004](DECISIONS/0004-acti
 
 Steam achievement refresh uses migration `0009_steam_achievements.sql` and [decision 0005](DECISIONS/0005-steam-achievements.md). Trace `src/lib/steam/achievements.ts` for responses and request limits and `src/lib/db/achievements.ts` for selection and storage. Run all nine scripts under `tests/integration`, including `steam-achievements.ts`, against disposable local PostgreSQL with all migrations applied.
 
+For Deck ratings see [decision 0006](DECISIONS/0006-deck-evidence.md). Follow `deck-playability-fetch.ts`, `deck-playability.ts`, `play-library.ts` and `game-picker.tsx`. The picker receives a short caveat. Full criteria stay on the detail page. Check `tests/unit/deck-data.test.ts` and `tests/integration/steam-enrichment.ts` for partial updates.
+
+On this Windows checkout a native Git staging dry run failed creating `.git/index.lock` in a session with read-only Git metadata. Project files were writable. Use the GitHub integration to publish against the confirmed main commit, comparing the full tree with a validated temporary checkout first. Verify local HEAD and origin/main separately. A matching GitHub deployment alone does not update the local index.
+
 The Project Continuity System MVP files, self-improvement policy, proposal queue, and local continuity validator are installed.
 
 Before changing the project, read `AGENTS.md`, the continuity YAML, purpose, status, next action, user-input gates, handoff notes, decisions, self-improvement policy, and proposal queue.

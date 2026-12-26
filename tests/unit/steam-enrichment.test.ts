@@ -4,8 +4,23 @@ import { getPlaytimeMetrics } from "@/lib/backlog/playtime-metrics";
 import { parseInstallationSnapshot } from "@/lib/db/installations";
 import { readMainStoryTimes } from "@/lib/steam/durations";
 import { planEnrichment } from "@/lib/steam/enrichment";
+import { orderDeckChecks } from "@/lib/steam/client";
 
 describe("Steam data maintenance", () => {
+  it("rotates all detailed checks without mutating the Store order or retrying the same failures first", () => {
+    const ids = Array.from({ length: 32 }, (_, i) => i + 1);
+    const attempts = new Map<number, number>();
+    const checked: number[] = [];
+    for (let batch = 1; batch <= 4; batch++) {
+      const next = orderDeckChecks(ids, attempts).slice(0, 8);
+      checked.push(...next);
+      next.forEach(id => attempts.set(id, batch));
+    }
+    expect(checked).toEqual(Array.from({ length: 32 }, (_, i) => i + 1));
+    expect(ids).toEqual(checked);
+    expect(orderDeckChecks([32, 1, 9, 33], attempts)).toEqual([33, 1, 9, 32]);
+  });
+
   it("gives each missing title a turn and throttles retries independently", () => {
     const now = Date.UTC(2026, 11, 26);
     const row = (id: number, days: number | null, ok = false, incomplete = false) => {

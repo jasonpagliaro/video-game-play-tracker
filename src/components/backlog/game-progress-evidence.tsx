@@ -7,7 +7,7 @@ import type { Game } from "@/lib/backlog/types";
 import {
   formatProtonDbReportCount,
   formatProtonDbScore,
-  getDeckExperienceLabel,
+  assessDeck,
   getProtonDbTierLabel,
   getSteamDeckCompatibilityCategoryLabel,
   hasDeckPlayabilityData,
@@ -41,6 +41,8 @@ type GameProgressEvidenceGame = Pick<
   | "protondbScore"
   | "protondbReportCount"
   | "deckPlayabilityUpdatedAt"
+  | "steamDeckCheckedAt"
+  | "protondbCheckedAt"
 > & Partial<Pick<Game,
   | "genres" | "tags" | "rawImportMetadata"
   | "steamAppId" | "steamid64Owner" | "syncState"
@@ -171,6 +173,10 @@ function StoreDetails({ game }: { game: GameProgressEvidenceGame }) {
 
 function DeckEvidenceCard({ game }: { game: GameProgressEvidenceGame }) {
   const criteria = game.steamDeckCompatibilityItems ?? [];
+  const { label, communityNote, steamOld, communityOld } = assessDeck(game);
+  const hasCommunity = !!game.protondbTier || game.protondbReportCount != null;
+  const tier = game.protondbReportCount === 0 ? "No reports" : getProtonDbTierLabel(game.protondbTier);
+  const linux = [tier, communityNote !== tier && communityNote].filter(Boolean).join(" · ");
 
   return (
     <Card data-game-deck-evidence="playability">
@@ -181,17 +187,25 @@ function DeckEvidenceCard({ game }: { game: GameProgressEvidenceGame }) {
         {hasDeckPlayabilityData(game) ? (
           <>
             <dl>
-              <Detail label="Experience" value={getDeckExperienceLabel(game)} />
+              <Detail label="Experience" value={label} />
               <Detail
                 label="Steam"
                 value={getSteamDeckCompatibilityCategoryLabel(game.steamDeckCompatibilityCategory)}
               />
-              <Detail label="ProtonDB" value={getProtonDbTierLabel(game.protondbTier)} />
+              {(steamOld || game.steamDeckCheckedAt) && <Detail label="Steam check"
+                value={game.steamDeckCheckedAt ? formatDate(game.steamDeckCheckedAt) + (steamOld ? " · Older rating" : "") : "Older rating"} />}
+              <Detail label="ProtonDB (Linux)" value={linux} />
               <Detail label="Confidence" value={game.protondbConfidence ? titleCase(game.protondbConfidence) : null} />
               <Detail label="Reports" value={formatProtonDbReportCount(game.protondbReportCount)} />
-              <Detail label="ProtonDB score" value={formatProtonDbScore(game.protondbScore)} />
-              <Detail label="Updated" value={formatDate(game.deckPlayabilityUpdatedAt)} />
+              {game.protondbReportCount !== 0 && game.protondbTier !== "pending" &&
+                <Detail label="ProtonDB score" value={formatProtonDbScore(game.protondbScore)} />}
+              {hasCommunity && <Detail label="ProtonDB check"
+                value={game.protondbCheckedAt ? formatDate(game.protondbCheckedAt) + (communityOld ? " · Older data" : "")
+                  : communityOld ? "Older data" : "Date unknown"} />}
             </dl>
+            {hasCommunity && <p className="mt-2 text-xs text-muted-foreground">
+              Steam rates the Deck. This ProtonDB summary covers Linux in general.
+            </p>}
             {criteria.length ? (
               <div data-game-deck-criteria="playability" className="grid gap-1.5 border-t border-border/60 pt-2">
                 {criteria.map((item, index) => (
