@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { BoardLink } from "@/components/dashboard/play-filters";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import {
@@ -81,7 +81,7 @@ export function AppShellClient({
         >
           <div className="sticky top-0 flex h-dvh flex-col overflow-y-auto">
             <div className={cn("flex items-center gap-2 px-4 py-7", collapsed ? "justify-center" : "justify-between")}>
-              <Link
+              <BoardLink
                 href="/"
                 className={cn(
                   "flex min-w-0 items-center gap-2 rounded-lg text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
@@ -91,7 +91,7 @@ export function AppShellClient({
               >
                 <Gamepad2 className="size-7 shrink-0 text-primary" />
                 {!collapsed && <span className="text-lg tracking-tight">Backlog</span>}
-              </Link>
+              </BoardLink>
               {!collapsed ? (
                 <Button
                   type="button"
@@ -181,10 +181,10 @@ function SidebarNavItem({
         active ? "bg-primary/10 text-primary hover:bg-primary/15" : "text-muted-foreground",
         (item.href === "/ongoing" || item.href === "/stats") && "mt-5")}
     >
-      <Link href={item.href} aria-current={active ? "page" : undefined}>
+      <BoardLink href={item.href} aria-current={active ? "page" : undefined}>
         <item.icon className="h-4 w-4" />
         {collapsed ? <span className="sr-only">{item.label}</span> : item.label}
-      </Link>
+      </BoardLink>
     </Button>
   );
 
@@ -229,7 +229,7 @@ function MobileTopBar({
                 const active = isActiveRoute(pathname, item.href);
                 return (
                   <SheetClose asChild key={item.href}>
-                    <Link
+                    <BoardLink
                       href={item.href}
                       aria-current={active ? "page" : undefined}
                       className={cn(
@@ -239,7 +239,7 @@ function MobileTopBar({
                     >
                       <item.icon className="h-4 w-4" />
                       {item.label}
-                    </Link>
+                    </BoardLink>
                   </SheetClose>
                 );
               })}
@@ -256,11 +256,11 @@ function MobileTopBar({
             </div>
           </SheetContent>
         </Sheet>
-        <Link href="/" className="min-w-0 truncate font-semibold">
+        <BoardLink href="/" className="min-w-0 truncate font-semibold">
           Backlog
-        </Link>
+        </BoardLink>
         <Button asChild variant="outline" size="sm">
-          <Link href={pathname === "/queue" ? "/" : "/queue"}>{pathname === "/queue" ? "Home" : "Queue"}</Link>
+          <BoardLink href={pathname === "/queue" ? "/" : "/queue"}>{pathname === "/queue" ? "Home" : "Queue"}</BoardLink>
         </Button>
       </div>
     </div>

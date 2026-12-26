@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { BoardLink } from "@/components/dashboard/play-filters";
 import { CircleSlash, ParkingCircle, Plus, RotateCw, SkipForward, TriangleAlert } from "lucide-react";
 
 import { DeckPlayabilityBadge, DeckPlayabilitySummary } from "@/components/dashboard/deck-playability";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PendingSubmitButton } from "@/components/ui/pending-submit-button";
 import { isQueueEligible } from "@/lib/backlog/queue";
 import { LocalDate } from "@/components/backlog/local-date";
@@ -27,7 +28,7 @@ import {
 export function RotationFillPanel({
   games,
   settings,
-  title = "Fill rotation",
+  title = "Suggestions from Up next",
 }: {
   games: GameSummary[];
   settings: AppSettings;
@@ -48,24 +49,28 @@ export function RotationFillPanel({
   const skippedCount = games.filter((game) => game.queueRank != null && isRotationSkipActive(game, now)).length;
 
   return (
-    <Card className="rounded-lg">
-      <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
+    <Card className="min-w-0 rounded-xl">
+      <CardHeader className="grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <CardTitle><h2>{title}</h2></CardTitle>
         <CardDescription>
-          {openSlots} open {openSlots === 1 ? "slot" : "slots"}
-          {skippedCount ? ` · ${skippedCount} temporarily skipped` : ""}
-          {" · "}Suggestions balance categories. Numbers show Up next positions.
+          {openSlots} open {openSlots === 1 ? "slot" : "slots"}{skippedCount ? ` · ${skippedCount} deferred` : ""}
+          {candidates.length > 0 && (
+            <span className="mt-1 block">
+              Suggestions balance categories across the full queue. Moving a game here keeps its status.
+              {" "}Start on Home marks a game In Progress.
+            </span>
+          )}
         </CardDescription>
-        <CardAction>
-          <form action={fillRotationFromQueueAction}>
-            <PendingSubmitButton size="sm" disabled={candidates.length === 0} pendingLabel="Filling...">
-              <RotateCw className="h-4 w-4" />
-              Fill open slots
+        {candidates.length > 1 && (
+          <form action={fillRotationFromQueueAction} className="sm:col-start-2 sm:row-span-2 sm:row-start-1">
+            <PendingSubmitButton className="h-10 max-sm:w-full" pendingLabel="Filling...">
+              <RotateCw />
+              Fill {candidates.length} slots
             </PendingSubmitButton>
           </form>
-        </CardAction>
+        )}
       </CardHeader>
-      <CardContent className="grid gap-3">
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-3">
         {candidates.length ? (
           candidates.map((game) => (
             <RotationSuggestionRow
@@ -77,7 +82,8 @@ export function RotationFillPanel({
           ))
         ) : (
           <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-            No queued games are available for rotation right now.
+            No queued games are available for rotation right now.{" "}
+            <BoardLink href="/queue" className="text-primary underline underline-offset-4">Open queue</BoardLink>
           </div>
         )}
       </CardContent>
@@ -97,11 +103,11 @@ function RotationSuggestionRow({
   const decisionRequired = requiresRotationDecision(game, settings);
 
   return (
-    <div className="grid gap-3 rounded-md border border-border/70 p-3 lg:grid-cols-[1fr_auto] lg:items-center">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border border-border/70 p-3 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center">
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Badge variant="secondary" className="font-mono">
-            #{position}
+            Up next #{position}
           </Badge>
           {decisionRequired ? (
             <Badge variant="destructive" className="gap-1">
@@ -109,23 +115,24 @@ function RotationSuggestionRow({
               Decision due
             </Badge>
           ) : null}
-          <DeckPlayabilityBadge game={game} />
-          <Link href={`/games/${game.id}`} className="min-w-0 font-medium underline-offset-4 hover:underline">
-            <span className="line-clamp-1">{game.title}</span>
+          <Link href={`/games/${game.id}`} prefetch={false} className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline">
+            {game.title}
           </Link>
+          <DeckPlayabilityBadge game={game} />
         </div>
         <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
           <span>Skipped {game.rotationSkipCount}/{settings.rotationSkipLimit}</span>
           <span>{game.steamAppId ? "Steam" : "Playtime"} {formatMinutes(game.playtimeMinutes)}</span>
-          <span>Last <LocalDate date={game.lastPlayed} /></span>
+          {game.lastPlayed && <span>Last played <LocalDate date={game.lastPlayed} /></span>}
         </div>
         <DeckPlayabilitySummary game={game} className="mt-1" />
       </div>
-      <div className="flex flex-wrap gap-2 lg:justify-end">
+      <div role="group" aria-label={`Rotation options for ${game.title}`}
+        className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&_button]:h-10 max-sm:[&_button]:w-full max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs max-[390px]:[&_svg]:hidden">
         <GameActionForm action={addRotationSuggestionToRotationAction} gameId={game.id}>
           <PendingSubmitButton size="sm" className="gap-1" pendingLabel="Adding...">
             <Plus className="h-3.5 w-3.5" />
-            Add
+            Add to rotation
           </PendingSubmitButton>
         </GameActionForm>
         {!decisionRequired ? (

@@ -43,17 +43,22 @@ function move(game: PlayGame, target: PlayGame, save: Save) {
 }
 
 type BedtimeProps = {
+  sessionKey?: string;
+  returnId?: string;
+  onReturned?: () => void;
+  queueHref?: string;
   library: PlayLibrary;
   controls: Controls;
   onBedtime: Save;
 };
 
 export function BedtimeView(props: BedtimeProps) {
-  const { items, checking } = useMacListings(props.library.items, true);
+  const missing = props.library.items.some(game => game.steamAppId != null && game.macSupported == null);
+  const { items, checking } = useMacListings(props.library.items, missing);
   return <BedtimeQueue {...props} library={{ ...props.library, items }} checking={checking} />;
 }
 
-export function BedtimeQueue({ library, controls, onBedtime, checking }: BedtimeProps & { checking?: boolean }) {
+export function BedtimeQueue({ library, controls, onBedtime, checking, sessionKey, returnId, onReturned, queueHref = "/queue" }: BedtimeProps & { checking?: boolean }) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const { busy } = controls;
   const queue = library.items.filter(g => g.bedtimeRank != null).sort((a, b) => a.bedtimeRank! - b.bedtimeRank!);
@@ -64,7 +69,7 @@ export function BedtimeQueue({ library, controls, onBedtime, checking }: Bedtime
   return (
     <section data-bedtime-board aria-labelledby="bedtime-title" aria-busy={busy}
       className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 px-4 py-4 sm:px-7 sm:py-6 xl:px-10 xl:py-8">
-      <Link href="/queue" className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-primary">
+      <Link href={queueHref} className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-primary">
         <ArrowLeft className="size-4" />Main queue
       </Link>
       <header>
@@ -76,7 +81,7 @@ export function BedtimeQueue({ library, controls, onBedtime, checking }: Bedtime
           </h1>
           {!!queue.length && (
             <div className="flex items-center gap-2">
-              <GamePicker games={queue} busy={busy} bedtime checking={checking}
+              <GamePicker key={sessionKey} games={queue} busy={busy} bedtime checking={checking} sessionKey={sessionKey} returnId={returnId} onReturned={onReturned}
                 controls={controls} active={library.items.filter(game => game.currentRotation)} />
               {add}
             </div>

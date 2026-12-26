@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import type { BedtimeEdit } from "@/lib/backlog/bedtime";
 import { searchDashboardGames } from "@/lib/backlog/dashboard-search";
 import { getPlayLists, previewMove, type PlayGame, type PlayLibrary } from "@/lib/backlog/play-library";
-import { matchesPlayFilters, type PlayFilters } from "@/lib/backlog/play-filters";
+import { EMPTY_FILTERS, matchesPlayFilters, type PlayFilters } from "@/lib/backlog/play-filters";
 import { isQueueCommand } from "@/lib/backlog/queue";
 import { getSteamInstallUrl, getSteamLaunchUrl } from "@/lib/steam/assets";
 import { cn } from "@/lib/utils";
@@ -44,7 +44,8 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false, s
   const [dialog, setDialog] = useState<GameDialog | null>(null);
   const pageSize = queuePage ? 25 : library.windowSize;
   const [limit, setLimit] = useState(pageSize);
-  const { filters, chips, update, queueHref } = usePlayFilters();
+  const [returnId, setReturnId] = useState<string>();
+  const { filters, chips, update, queueHref, homeHref, tableHref, bedtimeHref, rotationHref } = usePlayFilters();
   const filtered = chips.length > 0;
   const lists = getPlayLists(items);
   const { active, movable } = lists;
@@ -57,10 +58,11 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false, s
   const results = narrow(searching ? matches : lists[tab]);
   const visible = results.slice(0, limit);
   const { ref, onClickCapture, jump } = useBoardNavigation({
-    sessionKey, href: bedtime ? "/queue?view=bedtime" : queuePage ? queueHref : "/" + queueHref.slice("/queue".length),
+    sessionKey, href: bedtime ? bedtimeHref : queuePage ? queueHref : homeHref,
     tab, query, limit, results, expand: setLimit,
     restore(view) {
       setTab(view.tab);
+      setReturnId(view.pickerId);
       setQuery(view.query);
       setLimit(Math.min(view.limit, Math.max(items.length, pageSize)));
     },
@@ -166,10 +168,15 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false, s
     setLimit(searching ? 25 : pageSize);
     update(next);
   }
+  function search(value: string) {
+    setQuery(value);
+    setLimit(value.trim() ? 25 : pageSize);
+  }
+  const pickerContext = { sessionKey, returnId, onReturned: () => setReturnId(undefined) };
   const actionDialog = dialog && <ActionDialog dialog={dialog} close={() => setDialog(null)} controls={controls} items={items} lists={lists} />;
   if (bedtime) return (
     <div className="contents" ref={ref} onClickCapture={onClickCapture}>
-      <BedtimeQueue library={library} controls={controls} onBedtime={onBedtime} />
+      <BedtimeQueue {...pickerContext} queueHref={queueHref} library={library} controls={controls} onBedtime={onBedtime} />
       {actionDialog}
     </div>
   );
@@ -178,16 +185,24 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false, s
       className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-6 px-4 py-4 sm:gap-8 sm:px-7 sm:py-6 xl:px-10 xl:py-8">
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {items.length > 0 && <DashboardGameSearch count={items.length} query={query}
-          onSearch={(value) => { setQuery(value); setLimit(value.trim() ? 25 : pageSize); }} />}
-        <div className="flex flex-wrap items-center justify-between gap-2 max-sm:w-full sm:gap-3">
+          onSearch={search} />}
+        <div className="flex flex-wrap items-center justify-between gap-1 max-sm:w-full sm:gap-3">
           {!!items.length && (
-            <GamePicker games={matches} busy={busy || selection.active} filters={filters} controls={controls} active={active}
-              scope={[...(searching ? ["Search results"] : []), ...chips.map(chip => chip.key === "installed" ? "Installed on PC" : chip.label)]} />
+            <GamePicker key={sessionKey} {...pickerContext} games={matches} busy={busy || selection.active} filters={filters} controls={controls} active={active}
+              scope={[
+                ...(searching ? [{ label: `Search “${query.trim()}”`, remove: () => search("") }] : []),
+                ...chips.map(({ key, label }) => ({
+                  label: key === "installed" ? "Installed on PC" : key === "hours" ? label + " total" : label,
+                  remove: () => changeFilters({ ...filters, [key]: EMPTY_FILTERS[key] }),
+                })),
+              ]} />
           )}
           {sync && <div>{sync}</div>}
           {queuePage && <>
-            <Button asChild variant="outline"><Link href="/queue?view=bedtime"><Moon />Bedtime</Link></Button>
-            <Button asChild variant="ghost"><Link href="/queue?view=table"><Table2 /><span className="max-[410px]:sr-only">Sort &amp; bulk edit</span></Link></Button>
+            <Button asChild variant="outline" className="h-9 max-sm:px-2"><Link href={bedtimeHref}><Moon />Bedtime</Link></Button>
+            <Button asChild variant="ghost" className="h-9 max-sm:px-2">
+              <Link href={tableHref} aria-label="Sort & bulk edit"><Table2 className="max-[375px]:hidden" />Sort<span className="max-sm:hidden">&amp; bulk edit</span></Link>
+            </Button>
           </>}
         </div>
       </header>
@@ -198,13 +213,16 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false, s
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <h1 id="playing" className="flex items-center gap-3 text-2xl font-semibold tracking-tight whitespace-nowrap max-[375px]:gap-2 max-[375px]:text-xl sm:text-3xl">
               Now playing
-              <span className="text-base font-normal tracking-normal text-muted-foreground tabular-nums max-[375px]:text-xs">{active.length} / {library.cap}</span>
+              <Link href={rotationHref} aria-label={`Manage rotation, ${active.length} of ${library.cap} active`}
+                className="inline-flex min-h-9 items-center gap-1 text-sm font-normal tracking-normal text-muted-foreground tabular-nums hover:text-primary">
+                {active.length} / {library.cap} <span className="ml-1 underline underline-offset-4">Manage</span>
+              </Link>
             </h1>
             <div className="ml-auto flex items-center gap-2">
               {!!items.length && <CoopPicker controls={controls} count={lists.coop.length} />}
               {!full && !!items.length && (
-                <Button variant="outline" data-start-game aria-label="Add game" title="Pick a game or drop one here from Up next" className="relative h-9" disabled={busy} onClick={() => setDialog({ kind: "pick" })}>
-                  <Plus /><span>Add<span className="max-[375px]:sr-only"> game</span></span>
+                <Button variant="outline" data-start-game aria-label="Start a game" title="Start playing a game from your library" className="relative h-9" disabled={busy} onClick={() => setDialog({ kind: "pick" })}>
+                  <Plus /><span>Start a game</span>
                 </Button>
               )}
             </div>
@@ -262,14 +280,14 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false, s
               </div>
             )}
             {busy && <LoaderCircle className="size-4 animate-spin text-primary" aria-label="Saving" />}
-            <div className="ml-auto flex items-center gap-1 sm:gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-1 sm:gap-2">
               {queuePage && !filtered && !searching && tab === "queue" && !selection.active && results.length > pageSize &&
                 <QueueJump count={results.length} jump={jump} />}
               {!!items.length && <FilterMenu filters={filters} chips={chips} onChange={changeFilters}
                 count={results.length} busy={busy} />}
               {!selection.active && !searching && <QueueToolbar selection={selection} />}
               {!queuePage && !searching && tab === "queue" && (
-                <Link className="hidden items-center gap-1.5 text-sm text-muted-foreground hover:text-primary sm:flex" href={queueHref} prefetch={false}>
+                <Link className="flex min-h-9 items-center gap-1.5 text-sm text-muted-foreground hover:text-primary" href={queueHref} prefetch={false}>
                   Full queue <ArrowRight className="size-4" />
                 </Link>
               )}
@@ -346,7 +364,6 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false, s
           {results.length > limit && (
             <div className="mt-3 flex justify-center gap-2">
               <Button variant="ghost" onClick={() => setLimit(limit + 25)}>Show {Math.min(25, results.length - limit)} more</Button>
-              {!queuePage && !searching && tab === "queue" && <Button asChild variant="ghost" className="sm:hidden"><Link href={queueHref} prefetch={false}>Full queue <ArrowRight /></Link></Button>}
             </div>
           )}
         </section>

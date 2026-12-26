@@ -8,7 +8,7 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 26, 2026. Phases 5A and 5B cover queue safety and clearer evidence. Further workflow and recommendation changes require a separate decision.
+Updated December 26, 2026. Phases 5A and 5B cover queue safety and clearer evidence. Phase 5C simplifies choosing a game and returning to the board. Recommendation changes require a separate decision.
 
 | Phase | State | Scope |
 | --- | --- | --- |
@@ -27,25 +27,10 @@ Updated December 26, 2026. Phases 5A and 5B cover queue safety and clearer evide
 | 4C | Implemented | [Return to the same queue position](#return-to-the-same-queue-position) after viewing details |
 | 5A | Implemented | [Preview and undo queue changes](#preview-and-undo-queue-changes) |
 | 5B | Implemented | [Review differences without changing games](#review-differences-without-changing-games) |
-| 5C | Proposed | Simplify duplicated workflows and picker context |
+| 5C | Implemented | [Simplify duplicated workflows and picker context](#simplify-duplicated-workflows-and-picker-context) |
 | 5D | Proposed | Review recommendation quality after the usability changes |
 
 ## Proposed
-
-### Simplify duplicated workflows and picker context
-
-- title: Simplify duplicated workflows and picker context
-- date: 2026-12-26
-- proposer: AI
-- problem: Choosing a game can require switching between the board, advanced table and picker.
-- evidence: Home and Queue share PlayBoard, while advanced actions use a separate table. The picker has its own device and time controls.
-- proposed change: Walk through choosing and editing the same title across these views. Remove repeated choices and keep relevant filters visible.
-- affected files: src/components/dashboard/play-board.tsx, src/components/dashboard/game-picker.tsx, src/components/backlog/game-table.tsx
-- risk level: medium
-- rank: P2
-- input level: user required
-- acceptance criteria: Verify clear entry points and preserved filters, return position and cancellation on desktop and mobile.
-- decision: Proposed for 5C. Await owner selection.
 
 ### Review recommendation quality
 
@@ -63,6 +48,21 @@ Updated December 26, 2026. Phases 5A and 5B cover queue safety and clearer evide
 - decision: Proposed for 5D. Await owner selection.
 
 ## Implemented
+
+### Simplify duplicated workflows and picker context
+
+- title: Simplify duplicated workflows and picker context
+- date: 2026-12-26
+- proposer: AI
+- problem: Choosing a game can require switching between the board, advanced table and picker.
+- evidence: Home and Queue share PlayBoard, while advanced actions use a separate table. The picker has its own device and time controls.
+- proposed change: Walk through choosing and editing the same title across these views. Remove repeated choices and keep relevant filters visible.
+- affected files: src/components/dashboard/play-board.tsx, src/components/dashboard/game-picker.tsx, src/components/dashboard/board-navigation.tsx, src/lib/backlog/picker-context.ts, src/components/rotation/rotation-fill-panel.tsx
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Verify clear entry points and preserved filters, return position and cancellation on desktop and mobile.
+- decision: Implemented at the owner's request in 5C. See [decision 0009](DECISIONS/0009-picker-context.md).
 
 ### Preview and undo queue changes
 

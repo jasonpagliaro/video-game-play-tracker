@@ -1,3 +1,7 @@
+"use client";
+
+import Link from "next/link";
+import type { ComponentProps } from "react";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Check, Monitor, SlidersHorizontal, Users, X } from "lucide-react";
@@ -44,7 +48,19 @@ export function usePlayFilters() {
   if (filters.coop) chips.push({ key: "coop", label: "Co-op" });
   if (filters.deck !== "any") chips.push({ key: "deck", label: filters.deck === "verified" ? "Deck Verified" : "Deck Playable+" });
   if (filters.hours) chips.push({ key: "hours", label: `Up to ${filters.hours}h` });
-  return { filters, chips, update, queueHref: "/queue" + queryFor(filters) };
+  const query = queryFor(filters);
+  const extras = query ? "&" + query.slice(1) : "";
+  return { filters, chips, update, queueHref: "/queue" + query, homeHref: "/" + query,
+    tableHref: "/queue?view=table" + extras, bedtimeHref: "/queue?view=bedtime" + extras,
+    rotationHref: "/rotation" + query };
+}
+
+// Carry only known board filters, never the current view or arbitrary parameters.
+export function BoardLink({ href, ...props }: ComponentProps<typeof Link>) {
+  const paths = usePlayFilters();
+  const target = href === "/" ? paths.homeHref : href === "/queue" ? paths.queueHref :
+    href === "/rotation" ? paths.rotationHref : href === "/queue?view=bedtime" ? paths.bedtimeHref : href;
+  return <Link {...props} href={target} />;
 }
 
 type FilterProps = {
@@ -64,7 +80,7 @@ export function FilterMenu({ filters, chips, onChange, count, busy }: FilterProp
         <Button variant="ghost" size="sm" disabled={busy} aria-label="Filters" title="Filter games"
           className={cn("h-9 px-2 max-sm:min-w-9", chips.length > 0 && selectedStyle)}>
           <SlidersHorizontal className="size-4" />
-          <span className="max-sm:sr-only">Filters</span>
+          <span>Filters</span>
           {!!chips.length && <span className="text-xs tabular-nums">{chips.length}</span>}
         </Button>
       </PopoverTrigger>

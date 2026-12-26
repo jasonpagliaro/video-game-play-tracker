@@ -86,6 +86,32 @@ describe("returning to the board", () => {
     expect(screen.getByRole("button", { name: /^Later/ }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("returns from details to the filtered picks and focuses the same game even if its page changes", async () => {
+    window.history.replaceState(null, "", "/queue?installed=1");
+    const board = render(<PlayBoard library={library} queuePage sessionKey={sessionKey} />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Space 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pick for me" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next three" }));
+    expect(screen.getByText("4–6 of 13 matches")).toBeTruthy();
+    const pick = screen.getByRole("dialog").querySelector<HTMLAnchorElement>("[data-picker-game]")!;
+    const id = pick.dataset.pickerGame!;
+    pick.addEventListener("click", event => event.preventDefault(), { once: true });
+    fireEvent.click(pick);
+    board.unmount();
+
+    const detail = render(<BoardReturnLink sessionKey={sessionKey} gameId={id} />);
+    expect(screen.getByRole("link", { name: "Back to picks" }).getAttribute("href")).toBe("/queue?installed=1");
+    detail.unmount();
+
+    const changed = games.map(game => game.id === id ? { ...game, queueRank: 50000 } : game);
+    render(<PlayBoard library={buildPlayLibrary(changed, settings)} queuePage sessionKey={sessionKey} />);
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-picker-game")).toBe(id));
+    expect(screen.getByText(/13 of 13 matches$/)).toBeTruthy();
+    expect(screen.getByRole("dialog").querySelectorAll("[data-picker-game]")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Remove Installed on PC from board and picks" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Remove Search .*Space 2.* from board and picks/ })).toBeTruthy();
+  });
+
   it("recovers Home on reload without carrying a bulk selection", async () => {
     const board = render(<PlayBoard library={library} sessionKey={sessionKey} />);
     expect(screen.queryByRole("button", { name: "Jump to position" })).toBeNull();

@@ -22,6 +22,9 @@ The continuity install is documentation and validation only. It does not change 
 
 ### December 26, 2026
 
+- Phase 5C keeps Home and Queue filters through board navigation, labels Sort and separates Start from rotation management. The picker displays removable search and filter chips and returns to the selected title from game details. See [decision 0009](DECISIONS/0009-picker-context.md).
+- All 309 tests, lint and the production build passed locally. Edge checks used synthetic games on desktop and at 320 and 390 CSS pixels, including reopening page two, cancelling a swap, clearing a filter, single-result search, Bedtime and a single rotation suggestion. No changes to recommendation scoring, persisted actions, database schema or sync schedule.
+
 - Phase 5A adds scoped previews and stale checks for persisted sorts, protects hidden selections and invalidates CSV previews on file changes. The existing single-step Undo now covers table bulk edits, pinning, rotation management and sorting.
 - Phase 5B separates Steam evidence from personal decisions. Library review is optional and read-only. Home distinguishes a first check-in from one already due. Stats identify queue share, distinct outcomes and the location of category clusters. [Decision 0008](DECISIONS/0008-queue-and-review.md) records the boundaries.
 - Local validation passed all 305 unit and component tests, lint, the production build and all ten PostgreSQL suites. A synthetic 611-game queue exercised preview, cancellation, stale rejection, protected positions, atomic capacity checks and restoration of saved values after Undo. No migration, reclassification, backfill or scheduled job is part of this release.

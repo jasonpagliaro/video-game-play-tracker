@@ -1,7 +1,8 @@
 import { formatFinishHours } from "@/lib/backlog/playtime-metrics";
 import Link from "next/link";
-import { useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronRight, Dices, Gamepad2, Laptop, Monitor } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { readPicker, rememberPicker, type PickerView } from "@/lib/backlog/picker-context";
+import { ArrowLeft, ArrowRight, ChevronRight, Dices, Gamepad2, Laptop, Monitor, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -9,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { EMPTY_FILTERS, matchesPlayFilters, type PlayFilters } from "@/lib/backlog/play-filters";
 import { getPlayLists, type PlayGame } from "@/lib/backlog/play-library";
-import { PICK_COUNT, suggestGames, type PickDevice, type SessionMinutes } from "@/lib/backlog/play-suggestions";
+import { PICK_COUNT, suggestGames, type PickDevice } from "@/lib/backlog/play-suggestions";
 import { getSteamInstallUrl, getSteamLaunchUrl, getSteamLibraryUrl } from "@/lib/steam/assets";
 import type { Controls } from "./game-controls";
 import { ActionDialog } from "./game-dialog";
@@ -28,12 +29,16 @@ type PickerProps = {
   active: PlayGame[];
   busy: boolean;
   filters?: PlayFilters;
-  scope?: string[];
+  scope?: { label: string; remove: () => void }[];
+  sessionKey?: string;
+  returnId?: string;
+  onReturned?: () => void;
   bedtime?: boolean;
   checking?: boolean;
 };
 
-export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILTERS, scope = [], bedtime, checking }: PickerProps) {
+export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILTERS, scope = [], bedtime, checking,
+  sessionKey = "board:local", returnId, onReturned }: PickerProps) {
   const [open, setOpen] = useState(false);
   const [swap, setSwap] = useState<{ game: PlayGame; trigger: HTMLButtonElement } | null>(null);
 
@@ -43,43 +48,86 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
     setOpen(false);
     controls.run(game, "play", { fromPicker: true, replacementGameId });
   }
-  const [device, setDevice] = useState<PickDevice>(bedtime ? "mac" : filters.deck !== "any" ? "deck" : "pc");
-  const [minutes, setMinutes] = useState<SessionMinutes>(30);
-  const [offset, setOffset] = useState(0);
-  // Let the first Mac lookup finish once per board. Keep its results when
-  // switching devices or closing the dialog. Bedtime already runs this check.
+  const key = sessionKey + (bedtime ? ":bedtime-picks" : ":picks");
+  const scopeKey = JSON.stringify(scope.map(chip => chip.label));
+  const content = useRef<HTMLDivElement>(null);
+  const explicit = useRef(false);
+  const [view, setView] = useState<PickerView>({
+    device: bedtime ? "mac" : filters.deck !== "any" ? "deck" : "pc", minutes: 30, offset: 0, scope: scopeKey,
+  });
+  const [anchorId, setAnchorId] = useState<string>();
+  const { device, minutes } = view;
   const [lookup, setLookup] = useState(false);
   const mac = useMacListings(games, lookup);
   const loading = device === "mac" && (checking || mac.checking);
-  const { picks, total } = open ? suggestGames(mac.items.filter(g => matchesPlayFilters(g, filters)), {
-    device, minutes, offset, coop: filters.coop, bedtime,
-  }) : { picks: [], total: 0 };
+  const { picks, total, offset } = open ? suggestGames(mac.items.filter(g => matchesPlayFilters(g, filters)), {
+    device, minutes, offset: view.scope === scopeKey ? view.offset : 0,
+    anchorId, coop: filters.coop, bedtime,
+  }) : { picks: [], total: 0, offset: 0 };
   const remaining = total - offset - picks.length;
-  function chooseDevice(next: PickDevice) {
-    setDevice(next);
-    setOffset(0);
-    if (next === "mac" && !bedtime && games.some(g => g.steamAppId != null && g.macSupported == null)) {
+
+  function change(next: PickerView, preferenceChanged = false, anchor?: string) {
+    if (next.device === "mac" && !bedtime && games.some(g => g.steamAppId != null && g.macSupported == null)) {
       setLookup(true);
     }
+    if (preferenceChanged) explicit.current = true;
+    setView(next);
+    setAnchorId(anchor);
+    rememberPicker(key, next, preferenceChanged);
+  }
+
+  function show(id?: string) {
+    const fallback: PickerView = !explicit.current && view.scope !== scopeKey && !bedtime
+      ? { ...view, device: filters.deck !== "any" ? "deck" : "pc" } : view;
+    const next = readPicker(key, scopeKey, fallback);
+    change({ ...next, device: bedtime ? "mac" : next.device }, false, id);
+    setOpen(true);
+  }
+
+  const restore = useEffectEvent((id: string) => {
+    show(id);
+    onReturned?.();
+  });
+  useEffect(() => {
+    if (!returnId) return;
+    const frame = requestAnimationFrame(() => restore(returnId));
+    return () => cancelAnimationFrame(frame);
+  }, [returnId]);
+
+  function page(next: number) {
+    change({ device, minutes, scope: scopeKey, offset: next });
+    if (content.current) content.current.scrollTop = 0;
   }
 
   return (
     <Dialog open={open} onOpenChange={next => {
-      if (next) chooseDevice(filters.deck !== "any" ? "deck" : device);
-      if (!next) setSwap(null);
-      setOpen(next);
+      if (next) show();
+      else {
+        rememberPicker(key, { device, minutes, scope: scopeKey, offset });
+        setSwap(null);
+        setOpen(false);
+      }
     }}>
       <DialogTrigger asChild>
         <Button type="button" disabled={busy} variant="outline" className="h-9 rounded-xl">
           <Dices className="text-primary" />Pick for me
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[92dvh] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto rounded-2xl sm:max-w-xl sm:p-6">
-        <DialogHeader className="gap-1 pr-6">
+      <DialogContent ref={content} className="max-h-[92dvh] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto rounded-2xl sm:max-w-xl sm:p-6"
+        onOpenAutoFocus={event => {
+          if (!anchorId) return;
+          const target = Array.from(content.current?.querySelectorAll<HTMLElement>("[data-picker-game]") ?? [])
+            .find(link => link.dataset.pickerGame === anchorId);
+          if (target) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}>
+        <DialogHeader className="gap-1 pr-6 text-left">
           <DialogTitle>What should I play?</DialogTitle>
-          <DialogDescription>
-            {bedtime ? "Mac picks from Bedtime." : device === "mac" ? "Includes your Bedtime list." : "From Now playing and Up next."}
-            {" "}Steam links leave your lists alone. {controls.full ? "Swap" : "Start"} moves a pick to Now playing{device === "mac" && " and keeps any Bedtime entry"}.
+          <DialogDescription className="text-xs">
+            {bedtime ? "Mac games in Bedtime" : device === "mac" ? "Now playing, Up next and Bedtime" : "Now playing and Up next"}
+            {filters.coop && " including co-op"}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -90,7 +138,7 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
                 {devices.map(([value, label, Icon]) => (
                   <label className={choice} key={value}>
                     <input className="sr-only" type="radio" name="pick-device" checked={device === value}
-                      onChange={() => chooseDevice(value)} />
+                      onChange={() => change({ device: value, minutes, scope: scopeKey, offset: 0 }, true)} />
                     <Icon className="size-4 max-[370px]:hidden" />{label}
                   </label>
                 ))}
@@ -98,24 +146,35 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
             </fieldset>
           )}
           <fieldset>
-            <legend className="mb-1.5 text-xs font-medium text-muted-foreground">Time to play</legend>
+            <legend className="mb-1.5 text-xs font-medium text-muted-foreground">Time for this session</legend>
             <div className="grid grid-cols-5 rounded-xl bg-muted p-1">
               {times.map(([value, label]) => (
                 <label className={choice} key={label}>
                   <input className="sr-only" type="radio" name="pick-time" checked={minutes === value}
-                    onChange={() => { setMinutes(value); setOffset(0); }} />{label}
+                    onChange={() => change({ device, minutes: value, scope: scopeKey, offset: 0 }, true)} />{label}
                 </label>
               ))}
             </div>
           </fieldset>
-          {!!scope.length && <p className="text-xs text-muted-foreground">Using {scope.join(" · ")}</p>}
+          {!!scope.length && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Board filters">
+            {scope.map(({ label, remove }) => (
+              <Button key={label} variant="secondary" size="sm" className="h-auto min-h-9 max-w-full rounded-full text-xs"
+                aria-label={`Remove ${label} from board and picks`} onClick={() => {
+                  setAnchorId(undefined);
+                  remove();
+                  if (content.current) content.current.scrollTop = 0;
+                }}>
+                <span className="truncate">{label}</span><X className="size-3.5" />
+              </Button>
+            ))}
+          </div>}
         </div>
         <div aria-live="polite" aria-atomic="true" aria-busy={!!loading} className="min-w-0">
           {!!picks.length && (
             <ol aria-label="Suggested games" className="divide-y border-y">
               {picks.map(({ game, forced, reason }) => (
                 <li key={game.id}>
-                  <Link href={`/games/${game.id}`} prefetch={false}
+                  <Link href={`/games/${game.id}`} prefetch={false} data-picker-game={game.id}
                     className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-3 hover:bg-muted/60 sm:gap-4">
                     <GameIdentityBanner steamAppId={game.steamAppId} title={game.title} className="w-24 rounded-md max-sm:hidden" />
                     <div className="grid min-w-0 flex-1 gap-1">
@@ -130,7 +189,7 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
                     {game.queueLocked ? (
                       <span className="text-xs text-muted-foreground">Queue spot locked</span>
                     ) : game.playable && !game.currentRotation && !game.coopRotation && (
-                      <Button type="button" size="sm" disabled={busy}
+                      <Button type="button" size="sm" className="max-sm:h-10 max-sm:px-4" disabled={busy}
                         aria-label={controls.full ? `Swap in ${game.title}` : `Start ${game.title} in Now playing`}
                         onClick={event => controls.full ? setSwap({ game, trigger: event.currentTarget }) : start(game)}>
                         {controls.full ? "Swap in…" : "Start"}
@@ -145,7 +204,7 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
           {!loading && !picks.length && (
             <p className="rounded-xl border border-dashed p-5 text-center text-sm text-muted-foreground">
               No matching games. {bedtime ? "Only available Bedtime games with a Mac listing qualify."
-                : scope.length ? "Try another device or clear your search and filters on the board."
+                : scope.length ? "Remove a filter above or try another device."
                 : device === "deck" ? "Only Verified or Playable games qualify."
                 : device === "mac" ? "Only games with a Mac listing qualify. Unknown titles stay out."
                 : "Add a game to Up next or Now playing."}
@@ -155,26 +214,29 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
             <p className="mt-2 text-sm text-muted-foreground">Only {total === 1 ? "one game matches" : "two games match"} your choices.</p>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="max-w-xs flex-[1_1_12rem] text-xs leading-relaxed text-muted-foreground">
-            {device === "mac" && "A Mac listing doesn’t guarantee Apple silicon support. "}
-            Time is a guide. Estimates cover the whole game.
-          </p>
-          {(offset > 0 || remaining > 0) && (
-            <div className="ml-auto flex gap-2">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {device === "mac" && "A Mac listing doesn't guarantee Apple silicon support. "}
+          Steam shortcuts leave your lists alone. Only {controls.full ? "Swap" : "Start"} changes Now playing.
+        </p>
+        {(offset > 0 || remaining > 0) && (
+          <div className="sticky -bottom-4 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t bg-popover py-2 sm:-bottom-6">
+            <span aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
+              {picks.length === 1 ? offset + 1 : `${offset + 1}\u2013${offset + picks.length}`} of {total} matches
+            </span>
+            <div className="ml-auto flex gap-1">
               {offset > 0 && (
-                <Button variant="outline" size="icon-lg" aria-label="Previous picks" onClick={() => setOffset(offset - PICK_COUNT)}>
+                <Button variant="outline" size="icon-lg" aria-label="Previous picks" onClick={() => page(offset - PICK_COUNT)}>
                   <ArrowLeft />
                 </Button>
               )}
               {remaining > 0 && (
-                <Button size="lg" disabled={!!loading} onClick={() => setOffset(offset + PICK_COUNT)}>
+                <Button className="h-10 px-3" disabled={!!loading} onClick={() => page(offset + PICK_COUNT)}>
                   {remaining >= PICK_COUNT ? "Next three" : remaining === 2 ? "Last two" : "Last one"}<ArrowRight />
                 </Button>
               )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
         {swap && (
           <ActionDialog dialog={{ kind: "replace", game: swap.game }} items={active} lists={getPlayLists(active)}
             returnToPicks={swap.trigger} close={() => setSwap(null)}
@@ -192,7 +254,7 @@ function SteamShortcut({ game, device }: { game: PlayGame; device: PickDevice })
     : ["Open in Steam", getSteamLibraryUrl(id)];
   if (!href) return null;
   return (
-    <Button asChild variant="outline" size="sm">
+    <Button asChild variant="outline" size="sm" className="max-sm:h-10 max-sm:px-4">
       <a href={href} aria-label={`${label} ${game.title}`}>{label}</a>
     </Button>
   );

@@ -44,11 +44,11 @@ export function ActionDialog({ dialog, close, controls, items, lists, returnToPi
       ? searchDashboardGames(eligible, filter, { limit: 25 })
       : coop ? [...lists.active.filter(g => !g.missingFromSteam), ...queue, ...eligible.filter((g) => !g.currentRotation && g.queuePosition == null)].slice(0, 12)
       : queue.length ? queue.slice(0, 8) : eligible.filter((g) => g.playable && !g.later).slice(0, 8);
-    title = coop ? "Add to co-op" : incoming ? "Swap in " + incoming.title : outgoing ? "Swap out " + outgoing.title : "Add to Now playing";
+    title = coop ? "Add to co-op" : incoming ? "Swap in " + incoming.title : outgoing ? "Swap out " + outgoing.title : "Start a game";
     description = coop ? "Move a game here from solo or your library. Co-op games have their own list and use no solo slots." : incoming
       ? `Choose a game to send to ${incoming.queuePosition ? "position #" + incoming.queuePosition : "the first available queue spot"}. Its notes and play history stay with it.`
       : outgoing ? "Pick a replacement. Your current game takes its queue spot, or takes the first available spot if the replacement isn’t in Up next. Notes and play history stay with it."
-      : "Choose a game from your queue or search the whole library.";
+      : "Choose a game to mark In Progress and move to Now playing.";
     content = (
       <>
         {!incoming && (

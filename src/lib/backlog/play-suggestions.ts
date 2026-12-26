@@ -11,6 +11,7 @@ type Options = {
   bedtime?: boolean;
   discovery?: boolean;
   offset?: number;
+  anchorId?: string;
 };
 
 const interest = { high: 36, medium: 8, unknown: 0, low: -45 };
@@ -93,7 +94,6 @@ function rank(game: PlayGame, options: Options) {
 // The caller passes the entire filtered view before pagination. Sort only
 // newly allocated candidates, never the board or its saved ranks.
 export function suggestGames(items: PlayGame[], options: Options) {
-  const offset = options.offset ?? 0;
   const matches = items.filter(game => eligible(game, options)).map(game => rank(game, options))
     .sort((a, b) => Number(b.forced) - Number(a.forced) || b.score - a.score ||
       (a.position ?? Infinity) - (b.position ?? Infinity) ||
@@ -107,5 +107,9 @@ export function suggestGames(items: PlayGame[], options: Options) {
     (!options.minutes || options.minutes >= 60 ||
       (game.finishHours != null && game.finishHours * 60 <= options.minutes)));
   if (fresh >= PICK_COUNT) matches.splice(PICK_COUNT - 1, 0, ...matches.splice(fresh, 1));
-  return { picks: matches.slice(offset, offset + PICK_COUNT), total: matches.length };
+  // Resolve the visitor's place against today's eligible list, never cached games.
+  const anchor = options.anchorId ? matches.findIndex(({ game }) => game.id === options.anchorId) : -1;
+  const index = anchor >= 0 ? anchor : Math.min(options.offset ?? 0, matches.length - 1);
+  const offset = Math.max(0, Math.floor(index / PICK_COUNT) * PICK_COUNT);
+  return { picks: matches.slice(offset, offset + PICK_COUNT), total: matches.length, offset };
 }

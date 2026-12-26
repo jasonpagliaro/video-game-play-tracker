@@ -50,6 +50,8 @@ const originalHitTest = document.elementFromPoint;
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  window.sessionStorage.clear();
+  window.localStorage.clear();
   window.history.replaceState(null, "", "/");
   document.elementFromPoint = originalHitTest;
   vi.clearAllMocks();
@@ -176,6 +178,72 @@ describe("filtering games", () => {
     for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
   });
 
+  it("keeps the page per tab and the chosen device and time per account, even with a Deck filter", () => {
+    const data = buildPlayLibrary(Array.from({ length: 8 }, (_, i) =>
+      game({ id: "Choice " + i, queueRank: (i + 1) * 1000, ...match })), defaultSettings(), now);
+    const board = (key: string) => render(<PlayBoard library={data} sessionKey={key} queuePage />);
+    const selected = (name: string) => screen.getByRole("radio", { name, checked: true });
+    const first = board("one");
+    click("Filters");
+    fireEvent.click(screen.getByRole("radio", { name: "Verified" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    click("Pick for me");
+    expect(selected("Steam Deck")).toBeTruthy();
+    for (const name of ["PC", "1h"]) fireEvent.click(screen.getByRole("radio", { name }));
+    click("Next three");
+    click("Close");
+    click("Pick for me");
+    expect(screen.getByText("4\u20136 of 8 matches")).toBeTruthy();
+    first.unmount();
+    const second = board("one");
+    click("Pick for me");
+    expect(selected("PC")).toBeTruthy();
+    expect(selected("1h")).toBeTruthy();
+    expect(screen.getByText("4\u20136 of 8 matches")).toBeTruthy();
+    click("Remove Deck Verified from board and picks");
+    expect(screen.getByText("1\u20133 of 8 matches")).toBeTruthy();
+    expect(selected("PC")).toBeTruthy();
+    second.unmount();
+    board("two");
+    click("Pick for me");
+    expect(selected("30m")).toBeTruthy();
+    expect(screen.getByText("1\u20133 of 8 matches")).toBeTruthy();
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+  });
+
+  it("can widen empty picks without losing the rest of the filters or invoking a game action", () => {
+    window.history.replaceState(null, "", "/queue?installed=1&hours=5&extra=1");
+    render(<PlayBoard library={filteredLibrary} queuePage />);
+    expect(screen.getByRole("link", { name: "Sort & bulk edit" }).getAttribute("href"))
+      .toBe("/queue?view=table&installed=1&hours=5");
+    expect(screen.getByRole("link", { name: "Bedtime" }).getAttribute("href"))
+      .toBe("/queue?view=bedtime&installed=1&hours=5");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "No results" } });
+    click("Pick for me");
+    expect(screen.getByText(/No matching games/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Remove Search .*No results.* from board and picks/ }));
+    expect(within(screen.getByRole("dialog")).getByRole("link", { name: /^Together/ })).toBeTruthy();
+    click("Remove Up to 5h total from board and picks");
+    click("Close");
+    expect(window.location.search).toBe("?extra=1&installed=1");
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+  });
+
+  it("keeps browsing in memory when both storage APIs are unavailable", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+    render(<PlayBoard library={filteredLibrary} />);
+    click("Pick for me");
+    fireEvent.click(screen.getByRole("radio", { name: "1h" }));
+    click("Next three");
+    click("Close");
+    click("Pick for me");
+    expect(screen.getByRole("radio", { name: "1h", checked: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Previous picks" })).toBeTruthy();
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+  });
+
   it("checks missing Mac listings only on request and reuses them across device changes", async () => {
     actions.checkMacSupportAction.mockResolvedValueOnce({ listings: [{ appid: 42, listed: true }], more: false });
     const data = buildPlayLibrary([
@@ -284,7 +352,7 @@ describe("play lists", () => {
     expect(screen.getByText("Find the locker")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Swap out Together" })).toBeNull();
     expect(getPlayLists(withCoop.items).coop.map((g) => g.id)).toEqual(["Together"]);
-    expect(screen.getByRole("button", { name: "Add game" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start a game" })).toBeTruthy();
   });
 
   it("combines recent activity and new games once, including auto-parked purchases", async () => {

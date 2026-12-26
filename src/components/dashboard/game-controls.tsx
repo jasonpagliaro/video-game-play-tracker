@@ -5,6 +5,7 @@ import {
   Pause, Play, RotateCcw, SkipForward, Trophy, Users, NotebookPen, Check, Moon, CalendarDays,
 } from "lucide-react";
 
+import { BoardLink } from "./play-filters";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -44,12 +45,11 @@ export type Controls = {
 
 type Props = { game: PlayGame; controls: Controls };
 
-export function MoreActions({ game, controls }: Props) {
+export function MoreActions({ game, controls, inbox = false }: Props & { inbox?: boolean }) {
   const { busy, run, show, first, last } = controls;
   const store = getSteamStoreUrl(game.steamAppId);
   const queued = game.queuePosition != null;
   const active = game.currentRotation || game.coopRotation;
-  const later = game.parked || game.snoozed;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -95,17 +95,14 @@ export function MoreActions({ game, controls }: Props) {
             <DropdownMenuSeparator />
           </>
         )}
-        {game.playable && !later && !queued && (
-          <DropdownMenuItem onSelect={() => run(game, "add_to_queue")}><ListPlus />Add to queue</DropdownMenuItem>
-        )}
         {(active || game.snoozed) && <DropdownMenuItem onSelect={() => show({ kind: "defer", game })}>
           <CalendarDays />{game.snoozed ? "Change deferral" : "Defer…"}
         </DropdownMenuItem>}
-        {(active || game.playable) && !game.parked && (
+        {!inbox && (active || (game.playable && (!queued || game.missingFromSteam))) && !game.parked && (
           <DropdownMenuItem onSelect={() => run(game, "park")}><Archive />Park for later</DropdownMenuItem>
         )}
         {game.bedtimeRank != null ? (
-          <DropdownMenuItem asChild><Link href="/queue?view=bedtime"><Moon />View in Bedtime</Link></DropdownMenuItem>
+          <DropdownMenuItem asChild><BoardLink href="/queue?view=bedtime"><Moon />View in Bedtime</BoardLink></DropdownMenuItem>
         ) : controls.addBedtime && (
           <DropdownMenuItem onSelect={() => controls.addBedtime?.(game)}><Moon />Add to Bedtime</DropdownMenuItem>
         )}
@@ -145,7 +142,7 @@ export function RowActions({ game, controls, inbox = false }: Props & { inbox?: 
       <Button variant="outline" disabled={busy} onClick={() => full ? show({ kind: "replace", game }) : run(game, "play")}>
         {full ? "Swap in" : "Play"}
       </Button>
-      <MoreActions game={game} controls={controls} />
+      <MoreActions game={game} controls={controls} inbox />
     </div>
   );
   return (
@@ -177,9 +174,6 @@ export function RowActions({ game, controls, inbox = false }: Props & { inbox?: 
             <DropdownMenuItem onSelect={() => show({ kind: "defer", game })}><Clock3 />After I finish…</DropdownMenuItem>
             {game.canSkip && <DropdownMenuItem onSelect={() => run(game, "skip")}><SkipForward />Skip {skipDays} {skipDays === 1 ? "day" : "days"}</DropdownMenuItem>}
             <DropdownMenuSeparator />
-            {!controls.filtered && !game.queueLocked && game.id !== last && (
-              <DropdownMenuItem onSelect={() => run(game, "move_to_bottom")}><ArrowDownToLine />Move to bottom</DropdownMenuItem>
-            )}
             <DropdownMenuItem onSelect={() => run(game, "park")}><Archive />Park for later</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

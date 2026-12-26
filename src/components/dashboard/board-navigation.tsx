@@ -11,17 +11,18 @@ import type { PlayGame } from "@/lib/backlog/play-library";
 
 export const tabs = { queue: "Up next", later: "Later", recent: "Recently added", inbox: "Inbox", review: "Review skips" } as const;
 export type Tab = keyof typeof tabs;
-type View = { tab: Tab; query: string; limit: number };
+type View = { tab: Tab; query: string; limit: number; pickerId?: string };
 type Anchor = { id: string; index: number };
 type Visit = View & Anchor & { href: string };
 
-// One pending trip per tab and account. Only the existing filter parameters
-// travel in the URL. No game metadata, selection, dialogs or commands are saved.
+// Store only browsing context per tab and account. Never persist a selection,
+// pending edit, swap target or game metadata.
 function read(key: string): Visit | null {
   try {
     const visit = JSON.parse(window.sessionStorage.getItem(key) ?? "null");
     if (visit && typeof visit.href === "string" && /^\/(?:queue)?(?:\?[a-z0-9=&]+)?$/.test(visit.href) &&
       typeof visit.tab === "string" && Object.hasOwn(tabs, visit.tab) &&
+      (visit.pickerId === undefined || visit.pickerId === visit.id) &&
       typeof visit.query === "string" && typeof visit.id === "string" &&
       Number.isSafeInteger(visit.limit) && visit.limit > 0 &&
       Number.isSafeInteger(visit.index) && visit.index >= -1) return visit;
@@ -32,15 +33,17 @@ function read(key: string): Visit | null {
 const subscribe = () => () => {};
 
 export function BoardReturnLink({ gameId, sessionKey }: { gameId: string; sessionKey: string }) {
-  const href = useSyncExternalStore(subscribe, () => {
+  const destination = useSyncExternalStore(subscribe, () => {
     const visit = read(sessionKey);
-    return visit?.id === gameId ? visit.href : null;
+    return visit?.id === gameId ? (visit.pickerId ? "picks:" : "") + visit.href : null;
   }, () => null);
+  const fromPicker = destination?.startsWith("picks:");
+  const href = fromPicker ? destination?.slice(6) : destination;
   return (
     <Link href={href ?? "/backlog"} replace={!!href} prefetch={false}
       className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-primary">
       <ArrowLeft className="size-4" />
-      {!href ? "Back to backlog" : href === "/queue?view=bedtime" ? "Back to Bedtime" :
+      {!href ? "Back to backlog" : fromPicker ? "Back to picks" : href.startsWith("/queue?view=bedtime") ? "Back to Bedtime" :
         href.startsWith("/queue") ? "Back to queue" : "Back to Home"}
     </Link>
   );
@@ -77,7 +80,8 @@ export function useBoardNavigation({ sessionKey, href, tab, query, limit, result
     const link = origin?.matches(gameLink) ? origin : origin?.querySelector(gameLink);
     const id = row?.dataset.listGame ?? row?.dataset.bedtimeGame ?? link?.getAttribute("href")?.slice("/games/".length) ?? "";
     const index = row ? results.findIndex(game => game.id === id) : -1;
-    const visit: Visit = { href, tab, query, limit, id, index };
+    const visit: Visit = { href, tab, query, limit, id, index,
+      ...(link?.hasAttribute("data-picker-game") && { pickerId: id }) };
     try { window.sessionStorage.setItem(sessionKey, JSON.stringify(visit)); } catch { /* Continue navigation. */ }
   }
 
@@ -86,6 +90,33 @@ export function useBoardNavigation({ sessionKey, href, tab, query, limit, result
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>(gameLink) : null;
     if (link && !link.target && !link.hasAttribute("download")) save(link);
   }
+
+  // The sidebar and mobile menu live outside the board. Remember the current
+  // list when crossing to another board or taking a detour to its tools.
+  const carryView = useEffectEvent((event: globalThis.MouseEvent) => {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        href.startsWith("/queue?view=bedtime")) return;
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (!link || link.target || link.origin !== window.location.origin ||
+        !["/", "/queue", "/rotation"].includes(link.pathname)) return;
+    const params = new URLSearchParams(link.search);
+    const detour = params.has("view") || link.pathname === "/rotation";
+    params.delete("view");
+    const path = link.pathname === "/rotation" ? "/" : link.pathname;
+    const target = path + (params.size ? "?" + params.toString() : "");
+    if (target === href && !detour) return;
+    const row = detour && limit > 25 ? Array.from(ref.current?.querySelectorAll<HTMLElement>(rowSelector) ?? [])
+      .find(el => el.getBoundingClientRect().bottom > 0) : null;
+    const id = row?.dataset.listGame ?? "";
+    const view: Visit = { href: target, tab: tab === "review" && path === "/" ? "queue" : tab,
+      query, limit: path === "/queue" ? Math.max(limit, 25) : limit, id,
+      index: id ? results.findIndex(game => game.id === id) : -1 };
+    try { window.sessionStorage.setItem(sessionKey + ":transfer", JSON.stringify(view)); } catch { /* Optional. */ }
+  });
+  useEffect(() => {
+    document.addEventListener("click", carryView, true);
+    return () => document.removeEventListener("click", carryView, true);
+  }, []);
 
   const rememberViewport = useEffectEvent(() => {
     const rows = Array.from(ref.current?.querySelectorAll<HTMLElement>(rowSelector + ", article") ?? []);
@@ -102,14 +133,20 @@ export function useBoardNavigation({ sessionKey, href, tab, query, limit, result
 
   const resume = useEffectEvent((visit: Visit) => {
     restore(visit);
-    if (visit.id) setPending(visit);
+    if (visit.id && !visit.pickerId) setPending(visit);
   });
   useLayoutEffect(() => {
     const visit = read(sessionKey);
-    if (!visit) return;
+    const transferKey = sessionKey + ":transfer";
+    const transfer = href.startsWith("/queue?view=bedtime") ? null : read(transferKey);
+    if (!visit && !transfer) return;
     const frame = requestAnimationFrame(() => {
-      try { window.sessionStorage.removeItem(sessionKey); } catch { /* Read-only storage. */ }
-      if (href === visit.href) resume(visit);
+      try {
+        window.sessionStorage.removeItem(sessionKey);
+        if (transfer) window.sessionStorage.removeItem(transferKey);
+      } catch { /* Read-only storage. */ }
+      if (visit?.href === href) resume(visit);
+      else if (transfer?.href === href) resume(transfer);
     });
     return () => cancelAnimationFrame(frame);
   }, [sessionKey, href]);
@@ -128,7 +165,7 @@ export function useBoardNavigation({ sessionKey, href, tab, query, limit, result
       focusGame(root, pending);
       setPending(null);
     };
-    if (href === "/queue?view=bedtime" && !root.querySelector("[data-bedtime-board]")) {
+    if (href.startsWith("/queue?view=bedtime") && !root.querySelector("[data-bedtime-board]")) {
       const observer = new MutationObserver(() => {
         if (root.querySelector("[data-bedtime-board]")) { observer.disconnect(); finish(); }
       });
@@ -155,7 +192,7 @@ export function QueueJump({ count, jump }: { count: number; jump: (index: number
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost" className="h-9 px-2" aria-label="Jump to position" title="Jump to position">
-          <Hash className="size-4" /><span className="max-sm:sr-only">Jump</span>
+          <Hash className="size-4" /><span>Jump</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Jump to position" className="w-60 p-4"

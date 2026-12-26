@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BoardLink } from "@/components/dashboard/play-filters";
 import { GameTable } from "@/components/backlog/game-table";
 import { PageHeader } from "@/components/backlog/page-header";
 import { PlayBoard } from "@/components/dashboard/play-board";
@@ -20,9 +20,9 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
   }
   const queued = games.filter((game) => game.queueRank != null).sort((a, b) => (a.queueRank ?? 0) - (b.queueRank ?? 0));
   return (
-    <div className="grid gap-4 p-4 lg:p-6">
-      <Link href="/queue" className="text-sm text-primary hover:underline">Back to queue</Link>
-      <PageHeader title="Sort and bulk edit" description="This list includes deferred games. Sorting replaces the current order of unlocked games." />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4 lg:p-6">
+      <BoardLink href="/queue" className="text-sm text-primary hover:underline">Back to queue</BoardLink>
+      <PageHeader title="Sort and bulk edit" description="This table includes the full queue. Preview a sort before applying it. Locked, pinned, deferred and missing games keep their places." />
       <WarningPanel scope="queue" warnings={summarizeWarnings(games, settings).filter((warning) => warning.code.includes("queue"))} />
       <QueueBalancePanel games={games} />
       <GameTable games={queued} settings={settings} view="queue" showQueueControls rotationGames={games.filter((g) => g.currentRotation)} />
