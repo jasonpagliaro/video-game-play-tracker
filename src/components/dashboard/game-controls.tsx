@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   ArrowDown, ArrowUp, ArrowUpDown, ArrowUpToLine, ArrowDownToLine, Archive, Bookmark,
-  CheckCheck, Clock3, Ellipsis, ExternalLink, Info, ListMinus, ListPlus, Lock, Monitor,
+  CheckCheck, ClipboardCheck, Clock3, Ellipsis, ExternalLink, Info, ListMinus, ListPlus, Lock, Monitor,
   Pause, Play, RotateCcw, SkipForward, Trophy, Users, NotebookPen, Check, Moon, CalendarDays,
 } from "lucide-react";
 
@@ -20,7 +20,7 @@ type PlayCommand = "play" | "pause" | "snooze" | "skip" | "unskip" | "park" | "r
 
 export type GameDialog =
   | { kind: "pick"; outgoing?: PlayGame; coop?: boolean }
-  | { kind: "defer" | "replace" | "move" | "note" | "resume" | "finish" | "done_for_now"; game: PlayGame };
+  | { kind: "check-in" | "defer" | "replace" | "move" | "note" | "resume" | "finish" | "done_for_now"; game: PlayGame };
 
 export type Controls = {
   filtered?: boolean;
@@ -58,6 +58,11 @@ export function MoreActions({ game, controls }: Props) {
       <DropdownMenuContent align="end" className="w-56 [&_[role=menuitem]]:min-h-9">
         {active && (
           <>
+            <DropdownMenuItem onSelect={() => show({ kind: "check-in", game })}
+              aria-description={game.checkInDue ? "Check-in due" : undefined}>
+              <ClipboardCheck />Check in
+              {game.checkInDue && <span aria-hidden="true" title="Check-in due" className="ml-auto size-2 rounded-full bg-primary" />}
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => show({ kind: "resume", game })}><NotebookPen />Where I left off</DropdownMenuItem>
             {game.coopRotation && (
               <>

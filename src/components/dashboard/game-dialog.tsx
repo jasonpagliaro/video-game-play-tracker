@@ -9,6 +9,7 @@ import { searchDashboardGames } from "@/lib/backlog/dashboard-search";
 import { blockedPrerequisites } from "@/lib/backlog/deferrals";
 import type { PlayGame, getPlayLists } from "@/lib/backlog/play-library";
 import { autoSaveGameFieldAction, saveResumeNoteAction } from "@/server/actions/game-actions";
+import { CheckInDialog } from "./check-in-dialog";
 import { GameIdentityBanner } from "./game-identity-banner";
 import type { Controls, GameDialog } from "./game-controls";
 
@@ -31,6 +32,7 @@ export function ActionDialog({ dialog, close, controls, items, lists }: {
   let description: string;
   let content: React.ReactNode;
 
+  if (dialog.kind === "check-in") return <CheckInDialog game={dialog.game} close={close} />;
   if (dialog.kind === "pick" || dialog.kind === "replace") {
     const incoming = dialog.kind === "replace" ? dialog.game : undefined;
     const outgoing = dialog.kind === "pick" ? dialog.outgoing : undefined;

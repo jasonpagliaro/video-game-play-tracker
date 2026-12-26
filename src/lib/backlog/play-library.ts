@@ -1,4 +1,5 @@
 import { OPEN_ENDED_COMPLETION_TYPES, SLOT_LABELS, STATUS_LABELS } from "./constants";
+import { isCheckInDue } from "./check-ins";
 import { formatMinutes } from "./format";
 import { isPlayableStatus, isQueueEligible, reorderQueueByCommand, type QueueMove } from "./queue";
 import { isRotationSkipActive } from "./rotation-fill";
@@ -48,6 +49,8 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
     return {
       id, title, steamAppId, status, currentRotation, backlogSlot, completionType, installed,
       coopRotation, resumeNote, skipUntil,
+      checkIn: game.checkIn ?? null,
+      checkInDue: isCheckInDue(game, settings, now),
       deferUntilGameId: game.deferUntilGameId ?? null,
       skipCount: game.rotationSkipCount,
       bedtimeRank: game.bedtimeRank ?? null,

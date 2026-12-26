@@ -23,6 +23,7 @@ export async function recordBoardChange(
   tx: Tx,
   userId: string,
   work: () => Promise<void>,
+  checkInId?: string,
 ): Promise<string | null> {
   // Keep the before-image local to the transaction, including on pooled
   // connections. Only the changed keys persist or travel over the network.
@@ -48,11 +49,13 @@ export async function recordBoardChange(
       where c.previous -> k is distinct from v
       group by c.id
     )
-    insert into public.board_undo (user_id, token, expires_at, changes)
-    select ${userId}, gen_random_uuid(), clock_timestamp() + interval '30 seconds', jsonb_agg(to_jsonb(diff))
-    from diff having count(*) > 0
+    insert into public.board_undo (user_id, token, expires_at, changes, check_in_id)
+    select ${userId}, gen_random_uuid(), clock_timestamp() + interval '30 seconds',
+      coalesce(jsonb_agg(to_jsonb(diff)), '[]'::jsonb), ${checkInId ?? null}::uuid
+    from diff having count(*) > 0 or ${!!checkInId}::boolean
     on conflict (user_id) do update set
-      token = excluded.token, expires_at = excluded.expires_at, changes = excluded.changes
+      token = excluded.token, expires_at = excluded.expires_at, changes = excluded.changes,
+      check_in_id = excluded.check_in_id
     returning token
   `);
   return saved?.token ?? null;
@@ -65,12 +68,35 @@ export async function undoBoardChange(user: AppUser, token: string): Promise<voi
   if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(token)) throw new Error(expired);
   await withUserDb(user, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"video_game_play_tracker_rotation_" + user.id})::bigint)`);
-    const [ticket] = await tx.execute(sql`
-      select token from public.board_undo
+    const [ticket] = await tx.execute<{ check_in_id: string | null; journal_only: boolean }>(sql`
+      select check_in_id, changes = '[]'::jsonb as journal_only from public.board_undo
       where user_id = ${user.id} and token = ${token} and expires_at > clock_timestamp()
       for update
     `);
     if (!ticket) throw new Error(expired);
+
+    if (ticket.check_in_id) {
+      // The linked milestone cascades with this entry. A failed board
+      // conflict check below rolls the deletion back in the same transaction.
+      const [removed] = await tx.execute(sql`
+        delete from public.check_ins c
+        where c.user_id = ${user.id} and c.id = ${ticket.check_in_id}
+          and not exists (
+            select 1 from public.check_ins newer
+            where newer.user_id = c.user_id and newer.game_id = c.game_id
+              and (newer.checkin_date, newer.id) > (c.checkin_date, c.id)
+          )
+          and not exists (
+            select 1 from public.milestones m where m.check_in_id = c.id and m.updated_at <> m.created_at
+          )
+        returning c.id
+      `);
+      if (!removed) throw new Error(stale);
+      if (ticket.journal_only) {
+        await tx.execute(sql`delete from public.board_undo where user_id = ${user.id} and token = ${token}`);
+        return;
+      }
+    }
 
     const delta = sql`(
       select d.* from public.board_undo u

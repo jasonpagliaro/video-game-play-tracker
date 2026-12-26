@@ -2,7 +2,7 @@
 
 A personal Steam backlog execution tool built with Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supabase Auth, Supabase Postgres, and Drizzle.
 
-Phase 1 includes Steam library sync, scheduled Steam refresh, CSV import, backlog views, status transitions, active rotation limits, replacement workflow, queue ranking, drag-and-drop, category-aware queue insertion, settings, and core tests. Achievements sync, check-ins, milestones, and AI recommendations are intentionally deferred to later phases.
+Phase 1 includes Steam library sync, scheduled Steam refresh, CSV import, backlog views, status transitions, active rotation limits, replacement workflow, queue ranking, drag-and-drop, category-aware queue insertion, settings, and core tests. Achievement sync and AI recommendations are intentionally deferred to later phases.
 
 ## Setup
 
@@ -29,7 +29,7 @@ Use `npm install` only when intentionally changing dependencies. If the local in
    - `APP_ALLOWED_EMAILS`
    - `STEAM_API_KEY`
    - `CRON_SECRET`
-4. Apply the SQL files in `src/db/migrations` in numeric order through `0007_bedtime_and_deferrals.sql` in the Supabase SQL editor before deploying this version.
+4. Apply the SQL files in `src/db/migrations` in numeric order through `0008_active_check_ins.sql` in the Supabase SQL editor before deploying this version.
 5. Run the app:
 
 ```bash
@@ -96,6 +96,14 @@ Choose **Pick for me** on Home or Queue. Choose PC, Steam Deck or Mac, then set 
 Each pick explains why it surfaced. Quick sessions favor familiar games, recent play, resume notes and ready PC installs. Longer sessions make room for a fresh start. Estimates cover the whole game. The tracker has no measured session lengths or remaining-time estimates. Deck picks require Steam Verified or Playable status. Mac picks require a Steam Mac listing.
 
 Open a title for details or choose **Next three** to see more. If fewer games qualify, you see the remaining matches. Suggestions leave both queues, manual decisions, deferrals and Undo untouched.
+
+### Check in while playing
+
+Open **More actions** on a Now playing or Co-op game and choose **Check in**. You can also start from the game's details. Save **Keep playing** for a quick dated entry. A milestone, thoughts on the session and any of the three ratings are optional. Game details show the latest check-in with the earlier entries collapsed. Your resume note stays separate.
+
+**Pause** in a check-in sends that one game to the end of the main queue. **Park for later** sends it to Later. **Completed** releases games waiting on this one. **Did not finish** requires a reason and keeps those games deferred. Undo reverses the check-in and any linked board changes together.
+
+A dot in the menu marks a check-in due after the configured days or hours of play. The first interval uses the recorded start date. Playtime comparisons start with the first check-in. These cues never change a game's status.
 
 ### Defer a game
 

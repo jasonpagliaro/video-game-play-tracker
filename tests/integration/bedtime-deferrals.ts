@@ -57,7 +57,10 @@ async function main() {
       globalThis.fetch = async url => {
         lookups++;
         const query = new URL(String(url)).searchParams.get("input_json");
-        assert.deepEqual(JSON.parse(query!).ids, [{ appid: 413150 }, { appid: 620 }]);
+        // UPDATE RETURNING may return the claimed rows in either order.
+        // Steam joins these by app ID. Keep the response order independent.
+        const ids: { appid: number }[] = JSON.parse(query!).ids;
+        assert.deepEqual(ids.sort((a, b) => a.appid - b.appid), [{ appid: 620 }, { appid: 413150 }]);
         return Response.json({ response: { store_items: [
           { success: 1, appid: 413150, platforms: { mac: true } },
           { success: 1, appid: 620, platforms: { windows: true } },

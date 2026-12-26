@@ -27,6 +27,8 @@ import { isQueueCommand, isQueueSortPreset } from "@/lib/backlog/queue";
 import { requireUser } from "@/lib/auth";
 import { boardBatch } from "@/lib/backlog/board-batch";
 import { bedtimeRequest } from "@/lib/backlog/bedtime";
+import { checkInRequest, type CheckInDecision } from "@/lib/backlog/check-ins";
+import { saveCheckIn } from "@/lib/db/check-ins";
 import { applyBedtimeEdit, fillMissingMacSupport } from "@/lib/db/bedtime";
 import { undoBoardChange } from "@/lib/db/board-undo";
 import {
@@ -317,6 +319,28 @@ export async function queueCommandFeedbackAction(formData: FormData) {
     await setActionFeedback("success", queueCommandFeedbackMessage(String(formData.get("command"))), token);
   } catch (error) {
     await setActionFeedback("error", errorMessage(error));
+  }
+}
+
+const checkInFeedback: Record<CheckInDecision, string> = {
+  continue: "Check-in saved.",
+  pause: "Check-in saved. Paused at the end of your queue.",
+  park: "Check-in saved. Moved to Later.",
+  complete: "Check-in saved. Game completed.",
+  dnf: "Check-in saved. Moved to Dropped.",
+};
+
+export async function saveCheckInAction(input: unknown) {
+  const user = await requireUser();
+  const parsed = checkInRequest.safeParse(input);
+  if (!parsed.success) return { ok: false as const, message: "Check the decision, ratings and note lengths." };
+  try {
+    const token = await saveCheckIn(user, parsed.data);
+    revalidateApp(parsed.data.gameId);
+    await setActionFeedback("success", checkInFeedback[parsed.data.decision], token);
+    return { ok: true as const };
+  } catch (error) {
+    return { ok: false as const, message: errorMessage(error) };
   }
 }
 

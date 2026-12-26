@@ -1,22 +1,26 @@
 import Link from "next/link";
 
 import { CompletionTypeBadge, SlotBadge, StatusBadge, SyncStateBadge } from "@/components/badges/game-badges";
+import { CheckInHistory } from "@/components/backlog/check-in-history";
 import { GameDetailEditor } from "@/components/backlog/game-detail-editor";
 import { GameProgressEvidence } from "@/components/backlog/game-progress-evidence";
 import { PageHeader } from "@/components/backlog/page-header";
 import { StatusHistoryTimeline } from "@/components/backlog/status-history-timeline";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
+import { buildPlayLibrary } from "@/lib/backlog/play-library";
+import { getCheckInHistory } from "@/lib/db/check-ins";
 import { getGame, getGames, getGameStatusHistory, getSettings } from "@/lib/db/repository";
 
 export default async function GameDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
-  const [game, settings, games, statusHistory] = await Promise.all([
+  const [game, settings, games, statusHistory, checkIns] = await Promise.all([
     getGame(user, id),
     getSettings(user),
     getGames(user),
     getGameStatusHistory(user, id),
+    getCheckInHistory(user, id),
   ]);
   if (!game) {
     return (
@@ -46,6 +50,7 @@ export default async function GameDetailPage({ params }: { params: Promise<{ id:
           activeGames={games.filter((item) => item.currentRotation)}
         />
         <div className="grid min-w-0 content-start gap-4">
+          <CheckInHistory key={game.id} game={buildPlayLibrary([game], settings).items[0]} history={checkIns} />
           <GameProgressEvidence game={game} />
           <StatusHistoryTimeline history={statusHistory} />
         </div>

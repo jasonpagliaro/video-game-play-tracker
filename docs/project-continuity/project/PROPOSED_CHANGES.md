@@ -8,7 +8,7 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 26, 2026. Phases 1 through 3D are implemented. The proposals below remain open for review.
+Updated December 26, 2026. Phases 1 through 3D and active-game check-ins are implemented. The proposals below remain open for review.
 
 | Phase | State | Scope |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ Updated December 26, 2026. Phases 1 through 3D are implemented. The proposals be
 | 3B | Implemented | [Smarter deferrals and queue health](#smarter-deferrals-and-queue-health) |
 | 3C | Implemented | [MacBook Air bedtime queue](#macbook-air-bedtime-queue) for trying games independently |
 | 3D | Implemented | [Personalized suggestions](#personalized-suggestions) on demand by device and available time |
+| Follow-up | Implemented | [Active-game check-ins](#add-active-game-check-ins) with optional milestones and ratings |
 
 ## Proposed
 
@@ -37,21 +38,6 @@ Updated December 26, 2026. Phases 1 through 3D are implemented. The proposals be
 - acceptance criteria: New purchases appear once. A retry or private achievement response preserves previous data and manual decisions.
 - decision: Proposed for prioritization.
 
-### Add active-game check-ins
-
-- title: Add active-game check-ins
-- date: 2026-12-06
-- proposer: AI
-- problem: Players can skip suggestions but cannot record a milestone decision during play.
-- evidence: Status history and reassessment exist. Phase 1 defers check-ins and milestones.
-- proposed change: Use the existing schema for a lightweight continue, pause, finish or abandon check-in.
-- affected files: src/db/schema.ts, src/components/backlog/, src/lib/db/repository.ts
-- risk level: low to medium
-- rank: P2
-- input level: user required
-- acceptance criteria: A dated milestone and decision remain visible after refresh. Completed and abandoned games leave active rotation.
-- decision: Proposed for prioritization.
-
 ### Qualify Deck recommendations
 
 - title: Qualify Deck recommendations
@@ -68,6 +54,21 @@ Updated December 26, 2026. Phases 1 through 3D are implemented. The proposals be
 - decision: Proposed for prioritization.
 
 ## Implemented
+
+### Add active-game check-ins
+
+- title: Add active-game check-ins
+- date: 2026-12-06
+- proposer: AI
+- problem: Players can skip suggestions but cannot record a milestone decision during play.
+- evidence: Status history and reassessment exist. Phase 1 defers check-ins and milestones.
+- proposed change: Use the existing schema for a lightweight continue, pause, finish or abandon check-in.
+- affected files: src/db/migrations/0008_active_check_ins.sql, src/lib/db/check-ins.ts, src/lib/db/board-undo.ts, src/components/dashboard/check-in-dialog.tsx, src/components/backlog/check-in-history.tsx
+- risk level: low to medium
+- rank: P2
+- input level: user required
+- acceptance criteria: A dated milestone and decision remain visible after refresh. Completed and abandoned games leave active rotation.
+- decision: Implemented at the owner’s request. See decision 0004.
 
 ### Personalized suggestions
 

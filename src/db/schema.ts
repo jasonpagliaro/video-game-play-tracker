@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -208,6 +209,7 @@ export const games = pgTable(
 );
 
 export const boardUndo = pgTable("board_undo", {
+  checkInId: uuid("check_in_id"),
   userId: uuid("user_id").primaryKey().references(() => authUsers.id, { onDelete: "cascade" }),
   token: uuid("token").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -285,6 +287,7 @@ export const syncRuns = pgTable("sync_runs", {
 });
 
 export const milestones = pgTable("milestones", {
+  checkInId: uuid("check_in_id").unique(),
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id")
     .notNull()
@@ -299,7 +302,13 @@ export const milestones = pgTable("milestones", {
   completedAt: timestamp("completed_at", { withTimezone: true }),
   notes: text("notes"),
   ...timestamps,
-});
+}, (t) => [
+  foreignKey({
+    name: "milestones_check_in_fk",
+    columns: [t.userId, t.gameId, t.checkInId],
+    foreignColumns: [checkIns.userId, checkIns.gameId, checkIns.id],
+  }).onDelete("cascade"),
+]);
 
 export const checkIns = pgTable("check_ins", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -312,13 +321,18 @@ export const checkIns = pgTable("check_ins", {
   checkinDate: timestamp("checkin_date", { withTimezone: true }).notNull().defaultNow(),
   statusAtCheckin: gameStatusEnum("status_at_checkin").notNull(),
   hoursSinceLastCheckin: doublePrecision("hours_since_last_checkin"),
-  funRating: integer("fun_rating").notNull(),
-  frictionRating: integer("friction_rating").notNull(),
-  desireToContinueRating: integer("desire_to_continue_rating").notNull(),
+  playtimeMinutes: integer("playtime_minutes"),
+  funRating: integer("fun_rating"),
+  frictionRating: integer("friction_rating"),
+  desireToContinueRating: integer("desire_to_continue_rating"),
   decision: checkinDecisionEnum("decision").notNull(),
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  uniqueIndex("check_ins_owner_game_id_uq").on(t.userId, t.gameId, t.id),
+  index("check_ins_recent_idx").on(t.userId, t.gameId, t.checkinDate.desc(), t.id.desc()),
+  check("check_ins_playtime_minutes_check", sql`${t.playtimeMinutes} >= 0`),
+]);
 
 export const statusHistory = pgTable("status_history", {
   id: uuid("id").primaryKey().defaultRandom(),

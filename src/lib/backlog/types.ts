@@ -6,6 +6,7 @@ import type {
   SyncState,
 } from "./constants";
 import type { SteamDeckCompatibilityCategory, SteamDeckCompatibilityItem } from "@/lib/steam/deck-playability";
+import type { CheckInSummary } from "./check-ins";
 
 export type AppSettings = {
   id?: string;
@@ -32,6 +33,7 @@ export type AppSettings = {
 };
 
 export type Game = {
+  checkIn?: CheckInSummary | null;
   id: string;
   userId: string;
   steamAppId: number | null;
@@ -162,7 +164,7 @@ export type GameSummary = Pick<
   | "steamid64Owner"
   | "notes"
   | "dnfReason"
-> & { supportsCoop?: boolean };
+> & { supportsCoop?: boolean; dateStarted?: Date | null; checkIn?: CheckInSummary | null };
 
 export type GameStatusHistoryEntry = {
   id: string;

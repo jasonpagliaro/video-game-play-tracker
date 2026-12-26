@@ -22,6 +22,9 @@ The continuity install is documentation and validation only. It does not change 
 
 ### December 26, 2026
 
+- Active-game check-ins are available from solo and co-op menus and game details. Dated decisions, optional milestones, notes and ratings persist on the detail page. Check-in Pause appends to the main queue. Undo also reverses the saved entry and its linked milestone. Migration 0008 keeps existing records and allows unrated sessions.
+- The check-in release passed 245 unit tests, eight disposable PostgreSQL suites, lint and a local production build with bundled Geist fonts. Chrome on a temporary database verified saving, reloading history, completing a game, releasing its dependency and undoing both, plus mobile DNF validation and co-op pause and Undo. A Bedtime test now checks the two returned app IDs independently of database row order.
+
 - Phase 3D adds **Pick for me** to Home, Queue and Bedtime. It explains up to three eligible games per page using interest, play history, queue position, device evidence and session budget. Bedtime stays Mac-only. Other views honor search and board filters. Picking and paging do not change game decisions or ranks. Selecting Mac can fill missing platform metadata through the existing Bedtime lookup.
 - All 238 unit tests, lint and a local production build passed using bundled Geist fonts for the offline build. Chrome checks on a seeded board at 1280, 390 and 320 px covered changing devices and time, paging, keyboard selection, closing, focus return and unchanged board order. Mac support was unknown across 678 games before the first signed-in check.
 

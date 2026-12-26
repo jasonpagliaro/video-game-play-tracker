@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 
 import {
   appSettings,
+  checkIns,
   games,
   importBatches,
   steamAccounts,
@@ -163,6 +164,18 @@ export async function getSettings(user: AppUser): Promise<AppSettings> {
   });
 }
 
+// Query only active games' latest decisions for the board. Journal text,
+// ratings and milestones are loaded separately on the game detail page.
+async function latestCheckIns(tx: Tx, userId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, NonNullable<Game["checkIn"]>>();
+  const rows = await tx.selectDistinctOn([checkIns.gameId], {
+    gameId: checkIns.gameId, id: checkIns.id, date: checkIns.checkinDate,
+    minutes: checkIns.playtimeMinutes, decision: checkIns.decision,
+  }).from(checkIns).where(and(eq(checkIns.userId, userId), inArray(checkIns.gameId, ids)))
+    .orderBy(checkIns.gameId, desc(checkIns.checkinDate), desc(checkIns.id));
+  return new Map(rows.map(({ gameId, date, ...entry }) => [gameId, { ...entry, date: date.getTime() }]));
+}
+
 export async function getGames(user: AppUser): Promise<GameSummary[]> {
   if (!isDatabaseConfigured()) return [];
   return withUserDb(user, async (tx) => {
@@ -173,7 +186,9 @@ export async function getGames(user: AppUser): Promise<GameSummary[]> {
       orderBy: [asc(games.queueRank), asc(games.title)],
     });
     const installation = await installationLookup(tx, user.id);
-    return rows.map(row => ({ ...mapGameSummary(row), ...installation(row) }));
+    const latest = await latestCheckIns(tx, user.id, rows.filter(r => r.currentRotation || r.coopRotation).map(r => r.id));
+    return rows.map(row => ({ ...mapGameSummary(row), ...installation(row), dateStarted: row.dateStarted,
+      checkIn: latest.get(row.id) ?? null }));
   });
 }
 
@@ -197,7 +212,8 @@ export async function getGame(user: AppUser, id: string): Promise<Game | null> {
     });
     if (!row) return null;
     const installation = await installationLookup(tx, user.id);
-    return { ...mapGame(row), ...installation(row) };
+    const latest = await latestCheckIns(tx, user.id, [id]);
+    return { ...mapGame(row), ...installation(row), checkIn: latest.get(id) ?? null };
   });
 }
 
@@ -1105,10 +1121,10 @@ function checkGameState(game: GameRow, input: ExpectedGameState) {
   }
 }
 
-export async function withBoardChange(user: AppUser, work: (tx: Tx) => Promise<void>) {
+export async function withBoardChange(user: AppUser, work: (tx: Tx) => Promise<void>, checkInId?: string) {
   return withUserDb(user, async (tx) => {
     await lockRotation(tx, user.id);
-    return recordBoardChange(tx, user.id, () => work(tx));
+    return recordBoardChange(tx, user.id, () => work(tx), checkInId);
   });
 }
 
@@ -1612,12 +1628,12 @@ async function getActiveCount(tx: Tx, userId: string) {
   return result[0]?.count ?? 0;
 }
 
-async function getSettingsForUser(tx: Tx, userId: string) {
+export async function getSettingsForUser(tx: Tx, userId: string) {
   const settingsRow = await tx.query.appSettings.findFirst({ where: eq(appSettings.userId, userId) });
   return settingsRow ? mapSettings(settingsRow) : defaultSettings(userId);
 }
 
-async function insertStatusHistoryIfChanged(
+export async function insertStatusHistoryIfChanged(
   tx: Tx,
   userId: string,
   game: GameRow,
