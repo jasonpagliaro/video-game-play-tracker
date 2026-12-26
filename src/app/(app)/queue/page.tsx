@@ -5,6 +5,7 @@ import { PlayBoard } from "@/components/dashboard/play-board";
 import { QueueBalancePanel } from "@/components/queue/queue-balance-panel";
 import { WarningPanel } from "@/components/warnings/warning-panel";
 import { requireUser } from "@/lib/auth";
+import { boardSessionKey } from "@/lib/backlog/board-session";
 import { buildPlayLibrary } from "@/lib/backlog/play-library";
 import { summarizeWarnings } from "@/lib/backlog/warnings";
 import { getGames, getSettings } from "@/lib/db/repository";
@@ -14,7 +15,8 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
   const [settings, games] = await Promise.all([getSettings(user), getGames(user)]);
   const { view } = await searchParams;
   if (view !== "table") {
-    return <PlayBoard library={buildPlayLibrary(games, settings)} queuePage bedtime={view === "bedtime"} />;
+    return <PlayBoard library={buildPlayLibrary(games, settings)} sessionKey={boardSessionKey(user.id)}
+      queuePage bedtime={view === "bedtime"} />;
   }
   const queued = games.filter((game) => game.queueRank != null).sort((a, b) => (a.queueRank ?? 0) - (b.queueRank ?? 0));
   return (

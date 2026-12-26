@@ -7,8 +7,11 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { EMPTY_FILTERS, matchesPlayFilters, type PlayFilters } from "@/lib/backlog/play-filters";
-import type { PlayGame } from "@/lib/backlog/play-library";
+import { getPlayLists, type PlayGame } from "@/lib/backlog/play-library";
 import { PICK_COUNT, suggestGames, type PickDevice, type SessionMinutes } from "@/lib/backlog/play-suggestions";
+import { getSteamInstallUrl, getSteamLaunchUrl, getSteamLibraryUrl } from "@/lib/steam/assets";
+import type { Controls } from "./game-controls";
+import { ActionDialog } from "./game-dialog";
 import { GameIdentityBanner } from "./game-identity-banner";
 import { useMacListings } from "./use-mac-listings";
 
@@ -20,6 +23,8 @@ const choice = "flex min-h-10 cursor-pointer items-center justify-center gap-1.5
 
 type PickerProps = {
   games: PlayGame[];
+  controls: Controls;
+  active: PlayGame[];
   busy: boolean;
   filters?: PlayFilters;
   scope?: string[];
@@ -27,8 +32,16 @@ type PickerProps = {
   checking?: boolean;
 };
 
-export function GamePicker({ games, busy, filters = EMPTY_FILTERS, scope = [], bedtime, checking }: PickerProps) {
+export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILTERS, scope = [], bedtime, checking }: PickerProps) {
   const [open, setOpen] = useState(false);
+  const [swap, setSwap] = useState<{ game: PlayGame; trigger: HTMLButtonElement } | null>(null);
+
+  function start(game: PlayGame, replacementGameId?: string) {
+    if (busy) return;
+    setSwap(null);
+    setOpen(false);
+    controls.run(game, "play", { fromPicker: true, replacementGameId });
+  }
   const [device, setDevice] = useState<PickDevice>(bedtime ? "mac" : filters.deck !== "any" ? "deck" : "pc");
   const [minutes, setMinutes] = useState<SessionMinutes>(30);
   const [offset, setOffset] = useState(0);
@@ -52,6 +65,7 @@ export function GamePicker({ games, busy, filters = EMPTY_FILTERS, scope = [], b
   return (
     <Dialog open={open} onOpenChange={next => {
       if (next) chooseDevice(filters.deck !== "any" ? "deck" : device);
+      if (!next) setSwap(null);
       setOpen(next);
     }}>
       <DialogTrigger asChild>
@@ -59,11 +73,12 @@ export function GamePicker({ games, busy, filters = EMPTY_FILTERS, scope = [], b
           <Dices className="text-primary" />Pick for me
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[92dvh] gap-4 overflow-y-auto rounded-2xl sm:max-w-xl sm:p-6">
+      <DialogContent className="max-h-[92dvh] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto rounded-2xl sm:max-w-xl sm:p-6">
         <DialogHeader className="gap-1 pr-6">
           <DialogTitle>What should I play?</DialogTitle>
           <DialogDescription>
-            {bedtime ? "Mac picks from Bedtime." : device === "mac" ? "Includes your Bedtime list." : "From Now playing and Up next."} Your order stays put.
+            {bedtime ? "Mac picks from Bedtime." : device === "mac" ? "Includes your Bedtime list." : "From Now playing and Up next."}
+            {" "}Steam links leave your lists alone. {controls.full ? "Swap" : "Start"} moves a pick to Now playing{device === "mac" && " and keeps any Bedtime entry"}.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -109,6 +124,18 @@ export function GamePicker({ games, busy, filters = EMPTY_FILTERS, scope = [], b
                     </div>
                     <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
                   </Link>
+                  <div className="flex flex-wrap items-center gap-2 empty:hidden pb-3 sm:pl-28">
+                    <SteamShortcut game={game} device={device} />
+                    {game.queueLocked ? (
+                      <span className="text-xs text-muted-foreground">Queue spot locked</span>
+                    ) : game.playable && !game.currentRotation && !game.coopRotation && (
+                      <Button type="button" size="sm" disabled={busy}
+                        aria-label={controls.full ? `Swap in ${game.title}` : `Start ${game.title} in Now playing`}
+                        onClick={event => controls.full ? setSwap({ game, trigger: event.currentTarget }) : start(game)}>
+                        {controls.full ? "Swap in…" : "Start"}
+                      </Button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ol>
@@ -147,8 +174,26 @@ export function GamePicker({ games, busy, filters = EMPTY_FILTERS, scope = [], b
             </div>
           )}
         </div>
+        {swap && (
+          <ActionDialog dialog={{ kind: "replace", game: swap.game }} items={active} lists={getPlayLists(active)}
+            returnToPicks={swap.trigger} close={() => setSwap(null)}
+            controls={{ ...controls, run: (game, _, options) => start(game, options?.replacementGameId) }} />
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SteamShortcut({ game, device }: { game: PlayGame; device: PickDevice }) {
+  const id = game.steamAppId;
+  const [label, href] = device === "pc" && game.installed ? ["Launch", getSteamLaunchUrl(id)]
+    : device === "pc" && (game.manualInstall || game.detectedInstalled === false) ? ["Install", getSteamInstallUrl(id)]
+    : ["Open in Steam", getSteamLibraryUrl(id)];
+  if (!href) return null;
+  return (
+    <Button asChild variant="outline" size="sm">
+      <a href={href} aria-label={`${label} ${game.title}`}>{label}</a>
+    </Button>
   );
 }
 

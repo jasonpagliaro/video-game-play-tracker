@@ -72,6 +72,22 @@ describe("on-demand suggestions", () => {
     expect(suggestGames(items, { ...pc, coop: true }).total).toBe(1);
   });
 
+  it("discovers new Mac options beyond the queue without suggesting existing or unavailable games", () => {
+    const rows = library(
+      { macSupported: true, queueRank: null }, { macSupported: true, queueLocked: true },
+      { macSupported: true, bedtimeRank: 1000 }, { macSupported: null, playedOnMac: true },
+      { macSupported: true, deferUntilGameId: "1" }, { macSupported: true, currentRotation: true },
+      { macSupported: true, coopRotation: true }, { macSupported: true, syncState: "missing_from_latest_sync" },
+      { macSupported: true, status: "parked" }, { macSupported: true, syncState: "ignored" },
+      { macSupported: true, rotationSkipUntil: new Date("2027-01-01") },
+    );
+    const snapshot = structuredClone(rows);
+    const result = suggestGames(rows, { ...pc, device: "mac", discovery: true });
+    expect(result.picks.map(pick => pick.game.id).sort()).toEqual(["0", "1"]);
+    expect(suggestGames(rows, { ...pc, discovery: true }).total).toBe(0);
+    expect(rows).toEqual(snapshot);
+  });
+
   it("requires explicit Mac support and keeps Bedtime-only entries off the PC", () => {
     const items = library(
       { macSupported: null, installed: true, playedOnMac: true },

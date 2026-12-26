@@ -8,7 +8,7 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 26, 2026. The next three ideas are ranked for review. Each fits inside an existing workflow and leaves Home free of new panels.
+Updated December 26, 2026. Phase 4 adds actions inside the picker, Bedtime discovery and queue navigation. Home has no new panels.
 
 | Phase | State | Scope |
 | --- | --- | --- |
@@ -22,11 +22,15 @@ Updated December 26, 2026. The next three ideas are ranked for review. Each fits
 | Follow-up | Implemented | [Active-game check-ins](#add-active-game-check-ins) with optional milestones and ratings |
 | Follow-up | Implemented | [Steam achievements](#refresh-achievements-without-losing-prior-evidence) with dated progress and coverage |
 | Follow-up | Implemented | [Deck ratings](#qualify-deck-recommendations) with separate Steam and Linux evidence |
-| 4A | Proposed | [Act on a pick](#act-on-a-pick) without losing the other suggestions |
-| 4B | Proposed | [Try a few games at bedtime](#try-a-few-games-at-bedtime) starting from an empty list |
-| 4C | Proposed | [Return to the same queue position](#return-to-the-same-queue-position) after viewing details |
+| 4A | Implemented | [Act on a pick](#act-on-a-pick) without losing the other suggestions |
+| 4B | Implemented | [Try a few games at bedtime](#try-a-few-games-at-bedtime) starting from an empty list |
+| 4C | Implemented | [Return to the same queue position](#return-to-the-same-queue-position) after viewing details |
 
 ## Proposed
+
+No open proposals.
+
+## Implemented
 
 ### Act on a pick
 
@@ -41,7 +45,7 @@ Updated December 26, 2026. The next three ideas are ranked for review. Each fits
 - rank: P2
 - input level: user required
 - acceptance criteria: Launch and Install leave both queues and rotations untouched. Cancel preserves device, time, page and focus. Starting at capacity requires an explicit swap. Existing stale checks and Undo work at mobile and desktop widths.
-- decision: Proposed first. It shortens the path from choosing a game to playing it on every device.
+- decision: Implemented in Phase 4A at the owner's request. See [decision 0007](DECISIONS/0007-picker-and-queue-context.md).
 
 ### Try a few games at bedtime
 
@@ -56,7 +60,7 @@ Updated December 26, 2026. The next three ideas are ranked for review. Each fits
 - rank: P2
 - input level: user required
 - acceptance criteria: Empty Bedtime works without setup. Exclude existing picks, deferred games and unknown Mac support from suggestions. Only selected titles enter Bedtime. No main ranks, locks, deferrals or rotation slots change. Undo removes only the new picks.
-- decision: Proposed second. It makes the supplemental queue useful on the first visit.
+- decision: Implemented in Phase 4B at the owner's request. See [decision 0007](DECISIONS/0007-picker-and-queue-context.md).
 
 ### Return to the same queue position
 
@@ -71,9 +75,7 @@ Updated December 26, 2026. The next three ideas are ranked for review. Each fits
 - rank: P3
 - input level: user required
 - acceptance criteria: Return from a deep result on desktop or mobile without repeatedly loading rows. A moved or missing game falls back safely. Never restore bulk selections, issue a reorder or alter saved ranks.
-- decision: Proposed third. This removes navigation friction in large queues.
-
-## Implemented
+- decision: Implemented in Phase 4C at the owner's request. See [decision 0007](DECISIONS/0007-picker-and-queue-context.md).
 
 ### Qualify Deck recommendations
 

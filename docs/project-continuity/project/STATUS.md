@@ -22,6 +22,9 @@ The continuity install is documentation and validation only. It does not change 
 
 ### December 26, 2026
 
+- Phases 4A–4C add Steam shortcuts and explicit Start or Swap inside the picker, Mac discovery and batch additions inside Bedtime, and return navigation and a position jump for long queues. [Decision 0007](DECISIONS/0007-picker-and-queue-context.md) covers the behavior. No schema change.
+- Windows and an isolated preview passed 298 unit and component tests, lint, the production build and continuity validation. All nine PostgreSQL suites passed with an isolated database. Chromium with synthetic games checked picker swap cancellation, jump and return to a deep row and adding two Mac suggestions at 320, 390 and 1280 px. Steam client launches were not exercised.
+
 - Deck picks continue to require Verified or Playable. They can show a specific Steam warning or a conflicting Linux rating. Cards and details qualify sparse, pending, conflicting and older results. Steam and ProtonDB checks now have independent dates in the existing metadata, populated on future syncs. Within the existing Store batch the eight detailed checks prioritize unattempted and least recently attempted games.
 - Before release, 73 games lacked an official category. Of the 32 with Gold or Platinum Linux summaries, 19 had low confidence, three good, nine moderate and one strong. Another 60 games rated Unsupported by Steam had Gold or Platinum Linux summaries. Mac support was known for 664 titles, with 277 listed and none in Bedtime.
 - Validation passed 287 unit tests, nine disposable PostgreSQL suites, lint and a local production build with bundled Geist fonts. Headless Chrome exercised the real picker, ratings and detail components with synthetic evidence at 320, 390 and 1280 pixels. The tests checked caveats, eligibility and horizontal fit. No physical Deck was used.

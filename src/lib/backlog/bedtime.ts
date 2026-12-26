@@ -1,8 +1,12 @@
 import { z } from "zod";
 
+export const BEDTIME_BATCH_LIMIT = 20;
+
 const edit = z.object({
   gameId: z.uuid(),
   command: z.enum(["add", "remove", "tried", "impression", "move_before", "move_after"]),
+  alsoAdd: z.array(z.uuid()).min(1).max(BEDTIME_BATCH_LIMIT - 1).optional(),
+  suggested: z.boolean().optional(),
   targetGameId: z.uuid().optional(),
   tried: z.boolean().optional(),
   impression: z.string().max(280).optional(),
@@ -16,8 +20,11 @@ export const bedtimeRequest = edit.extend({
   previousTried: z.boolean().optional(),
   previousImpression: z.string().max(280).nullable().optional(),
 }).strict().refine((item) => {
-  if (item.command === "add") return item.expectedRank === null;
-  if (item.expectedRank === null) return false;
+  if (item.command === "add") {
+    const ids = [item.gameId, ...(item.alsoAdd ?? [])];
+    return item.expectedRank === null && new Set(ids.map(id => id.toLowerCase())).size === ids.length;
+  }
+  if (item.expectedRank === null || item.alsoAdd || item.suggested !== undefined) return false;
   switch (item.command) {
     case "tried": return item.tried !== undefined && item.previousTried !== undefined;
     case "impression": return item.impression !== undefined && item.previousImpression !== undefined;

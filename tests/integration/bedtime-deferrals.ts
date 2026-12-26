@@ -81,6 +81,28 @@ async function main() {
     await assert.rejects(add(foreign), /changed elsewhere/);
     await undo(await add(first));
     assert.deepEqual(await order("bedtimeRank"), []);
+    await db`update games set mac_supported=true where id in (${locked},${next},${active})`;
+    await add(pick);
+    const batch = {
+      command: "add" as const, gameId: next, alsoAdd: [first, locked], suggested: true, expectedRank: null,
+    };
+    for (const invalid of [pick, next, foreign]) {
+      await assert.rejects(applyBedtimeEdit(user, { ...batch, alsoAdd: [first, invalid] }), /changed elsewhere/);
+    }
+    for (const invalid of [active, last]) {
+      await assert.rejects(applyBedtimeEdit(user, { ...batch, alsoAdd: [first, invalid] }), /suggestion changed/);
+    }
+    await db`update games set rotation_skip_until=now()+interval '1 day' where id=${locked}`;
+    await assert.rejects(applyBedtimeEdit(user, batch), /suggestion changed/);
+    await db`update games set rotation_skip_until=null where id=${locked}`;
+    assert.deepEqual(await order("bedtimeRank"), [pick]);
+    const added = await applyBedtimeEdit(user, batch);
+    assert.deepEqual(await order("bedtimeRank"), [pick, next, first, locked]);
+    assert.deepEqual(await mainState(), original);
+    await undo(added);
+    assert.deepEqual(await order("bedtimeRank"), [pick]);
+    assert.deepEqual(await mainState(), original);
+    await applyBedtimeEdit(user, { command: "remove", gameId: pick, expectedRank: 1 });
     for (const id of [first, locked, pick]) await add(id);
     const bedtime = [first, locked, pick];
     await assert.rejects(add(pick), /changed elsewhere/);

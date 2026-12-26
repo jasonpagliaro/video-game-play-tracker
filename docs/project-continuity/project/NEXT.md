@@ -2,11 +2,11 @@
 
 ## Recommended Next Action
 
-Review [4A, Act on a pick](PROPOSED_CHANGES.md#act-on-a-pick) first. Keep Steam handoff separate from changing the rotation. The other two proposals cover starting a Bedtime list and returning to a deep queue result. Wait for selection before implementing them.
+After the next scheduled Steam refresh, check the first achievement batch, independent Deck dates and the latest PC installation report. Verify these reads before proposing further work.
 
 ## Current Work Mode
 
-Phases 1 through 3D, active-game check-ins, Steam achievement refresh and Deck accuracy are implemented. After the next scheduled refresh, check the first achievement batch, independent Deck dates and the latest PC report. Mac listing coverage has been checked.
+Phases 1 through 4C are implemented. Keep future suggestions inside existing workflows unless a dedicated view solves a demonstrated problem.
 
 ## Boundaries
 

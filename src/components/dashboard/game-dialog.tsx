@@ -15,12 +15,13 @@ import type { Controls, GameDialog } from "./game-controls";
 
 type Lists = ReturnType<typeof getPlayLists>;
 
-export function ActionDialog({ dialog, close, controls, items, lists }: {
+export function ActionDialog({ dialog, close, controls, items, lists, returnToPicks }: {
   dialog: GameDialog;
   close: () => void;
   controls: Controls;
   items: PlayGame[];
   lists: Lists;
+  returnToPicks?: HTMLButtonElement;
 }) {
   const { run, busy } = controls;
   const [filter, setFilter] = useState("");
@@ -169,12 +170,18 @@ export function ActionDialog({ dialog, close, controls, items, lists }: {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) close(); }}>
-      <DialogContent className="max-h-[85dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto p-5 sm:max-w-md">
+      <DialogContent onCloseAutoFocus={(event) => {
+        if (returnToPicks?.isConnected) {
+          event.preventDefault();
+          returnToPicks.focus({ preventScroll: true });
+        }
+      }} className="max-h-[85dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto p-5 sm:max-w-md">
         <DialogHeader className="pr-6">
           <DialogTitle className="text-lg leading-tight break-words">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {content}
+        {returnToPicks && <Button variant="outline" onClick={close}>Back to picks</Button>}
       </DialogContent>
     </Dialog>
   );

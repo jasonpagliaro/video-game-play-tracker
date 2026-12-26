@@ -12,6 +12,8 @@ Phases 1 and 2 use migration `0005_play_board.sql`. See [decision 0002](DECISION
 
 Phase 3A filters are view-only. Trace `src/lib/backlog/play-filters.ts`, `play-library.ts` and the dashboard's `play-filters.tsx` and `play-board.tsx`. Compute positions before filtering and apply pagination after it. Use `tests/unit/play-filters.test.ts` and `play-board.test.tsx` for coverage.
 
+For Phase 4 see [decision 0007](DECISIONS/0007-picker-and-queue-context.md). Trace picker commands from `game-picker.tsx` through `PlayBoard` to `applyRotationCommand`. Check stale locks, capacity, swap cancellation and Undo with the board workflow tests. Bedtime discovery uses the same eligibility and ranking as the picker with a wider source list. Exercise the batch and its rollback in `bedtime-deferrals.ts`. The return link and tab-local restoration live in `board-navigation.tsx`. Verify deep, moved and missing rows with `board-navigation.test.tsx`.
+
 For Phase 3B and Bedtime see [decision 0003](DECISIONS/0003-bedtime-and-deferrals.md). Follow `src/lib/backlog/deferrals.ts`, `src/lib/db/bedtime.ts`, `board-undo.ts` and migration 0007. The dedicated view is `/queue?view=bedtime`. Keep PC installation separate from Mac listing evidence. Test on a disposable PostgreSQL database with all migrations, including `tests/integration/bedtime-deferrals.ts`.
 
 Phase 3D uses `src/lib/backlog/play-suggestions.ts` and the dashboard's `game-picker.tsx`. Compute suggestions only while open. Keep ordinary board filters, eligibility and device evidence separate from ranking. The Mac picker and Bedtime share `use-mac-listings.ts`. See `tests/unit/play-suggestions.test.ts`, `play-board.test.tsx` and `bedtime-queue.test.tsx`.
@@ -21,6 +23,8 @@ Active-game check-ins use migration 0008 and [decision 0004](DECISIONS/0004-acti
 Steam achievement refresh uses migration `0009_steam_achievements.sql` and [decision 0005](DECISIONS/0005-steam-achievements.md). Trace `src/lib/steam/achievements.ts` for responses and request limits and `src/lib/db/achievements.ts` for selection and storage. Run all nine scripts under `tests/integration`, including `steam-achievements.ts`, against disposable local PostgreSQL with all migrations applied.
 
 For Deck ratings see [decision 0006](DECISIONS/0006-deck-evidence.md). Follow `deck-playability-fetch.ts`, `deck-playability.ts`, `play-library.ts` and `game-picker.tsx`. The picker receives a short caveat. Full criteria stay on the detail page. Check `tests/unit/deck-data.test.ts` and `tests/integration/steam-enrichment.ts` for partial updates.
+
+On December 26 the desktop disconnected during Phase 4. While it was offline, isolated GitHub revisions and Vercel previews allowed validation without advancing main. Set `NODE_ENV=test` for Vitest inside a preview build. The original checkout was reconciled by inspecting the partial changes against the verified parent and the tested files. When the native session returned but Desktop Commander was still offline, starting the existing signed DC Launcher with its normal `--background` startup option restored the saved session. Confirm a fresh device heartbeat and repeat the staging and push dry runs before publishing.
 
 ### Windows Git follow-through
 

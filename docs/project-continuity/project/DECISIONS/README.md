@@ -18,3 +18,4 @@ Decision records capture durable choices that future sessions should not re-liti
 - `0004-active-check-ins.md` covers optional progress records and reversible rotation decisions.
 - `0005-steam-achievements.md` covers Steam achievement refresh limits and preservation of prior progress.
 - `0006-deck-evidence.md` covers official Deck ratings, general Linux evidence and independent check dates.
+- `0007-picker-and-queue-context.md` covers Steam shortcuts, explicit changes to saved lists and tab-local return navigation.

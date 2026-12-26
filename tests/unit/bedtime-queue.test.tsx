@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BedtimeQueue } from "@/components/dashboard/bedtime-queue";
+import { bedtimeRequest } from "@/lib/backlog/bedtime";
 import { buildPlayLibrary } from "@/lib/backlog/play-library";
 import { defaultSettings } from "@/lib/db/repository";
 import { game } from "./dashboard-fixture";
@@ -49,7 +50,8 @@ describe("Bedtime queue", () => {
     click("Pick for me");
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.queryByRole("radio", { name: "PC" })).toBeNull();
-    const links = () => dialog.getAllByRole("link").map(link => link.getAttribute("href"));
+    const links = () => dialog.getAllByRole("link").map(link => link.getAttribute("href"))
+      .filter(href => href?.startsWith("/games/"));
     const first = links();
     click("Last one");
     expect([...first, ...links()].sort()).toEqual(["/games/Current", "/games/First", "/games/Last", "/games/Locked"]);
@@ -77,6 +79,69 @@ describe("Bedtime queue", () => {
     expect(save).toHaveBeenCalledWith({ gameId: "Unknown", command: "add" });
     expect(run).not.toHaveBeenCalled();
     expect(show).not.toHaveBeenCalled();
+  });
+
+  it("suggests Mac games on an empty list, with a choice of which games to append together", async () => {
+    const { refresh, save, run, show } = setup();
+    refresh(items.map(item => ({
+      ...item, bedtimeRank: null, macSupported: item.id === "Unknown" ? null : item.id !== "Last",
+    })));
+    click("Suggest three");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/Apple silicon/)).toBeTruthy();
+    expect(dialog.getAllByRole("button", { pressed: false })).toHaveLength(3);
+    for (const name of ["Current", "Later", "Unknown", "Last"]) {
+      expect(dialog.queryByRole("button", { name: "Select " + name })).toBeNull();
+    }
+    click("Select Mac");
+    click("Select First");
+    click("Select Locked");
+    click("Deselect First");
+    expect(save).not.toHaveBeenCalled();
+    save.mockResolvedValueOnce(false);
+    click("Add 2 to Bedtime");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(button("Select Mac").getAttribute("aria-pressed")).toBe("true");
+    click("Add 2 to Bedtime");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(save).toHaveBeenLastCalledWith({ gameId: "Mac", alsoAdd: ["Locked"], command: "add", suggested: true });
+    expect(run).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it("keeps existing picks out of library suggestions, with no writes on cancel", () => {
+    const { save, refresh } = setup();
+    refresh(items.map(item => ({ ...item, macSupported: item.id !== "Unknown" })));
+    click("Add game");
+    click("Suggest three");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getAllByRole("button", { pressed: false })).toHaveLength(1);
+    click("Select Mac");
+    click("Close");
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("listitem").map(row => row.dataset.bedtimeGame)).toEqual(order);
+  });
+
+  it("allows explicit manual selections across searches, even without a Mac listing", async () => {
+    const { save } = setup();
+    click("Add game");
+    click("Select several");
+    click("Select Unknown");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "402" } });
+    click("Select Mac");
+    click("Add 2 to Bedtime");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ gameId: "Unknown", command: "add", alsoAdd: ["Mac"] });
+  });
+
+  it("rejects duplicate games and batch fields on non-add commands", () => {
+    const gameId = "cb281e09-2cfb-4858-aa55-b222ba1ff3db";
+    const batch = { gameId, command: "add", expectedRank: null, alsoAdd: ["6da34efd-48e1-4674-bd78-4511343e0fcf"] };
+    expect(bedtimeRequest.safeParse(batch).success).toBe(true);
+    expect(bedtimeRequest.safeParse({ ...batch, alsoAdd: [gameId.toUpperCase()] }).success).toBe(false);
+    expect(bedtimeRequest.safeParse({ ...batch, expectedRank: 1 }).success).toBe(false);
+    expect(bedtimeRequest.safeParse({ ...batch, command: "remove", expectedRank: 1 }).success).toBe(false);
   });
 
   it("keeps Bedtime order independent even with locked, deferred or active games", async () => {

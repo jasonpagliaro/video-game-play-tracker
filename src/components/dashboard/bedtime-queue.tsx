@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Check, Circle, CircleCheck, Clock3, Ellipsis, ExternalLink,
-  Laptop, ListMinus, ListPlus, LoaderCircle, Moon, NotebookPen, Play, Plus, RotateCcw, Search,
+  ArrowDown, ArrowLeft, ArrowUp, Check, Circle, CircleCheck, Clock3, Dices, Ellipsis, ExternalLink,
+  Laptop, ListMinus, ListPlus, LoaderCircle, Moon, NotebookPen, Play, Plus, RotateCcw, Search, X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { BedtimeEdit } from "@/lib/backlog/bedtime";
+import { BEDTIME_BATCH_LIMIT, type BedtimeEdit } from "@/lib/backlog/bedtime";
 import { searchDashboardGames } from "@/lib/backlog/dashboard-search";
 import type { PlayGame, PlayLibrary } from "@/lib/backlog/play-library";
+import { PICK_COUNT, suggestGames } from "@/lib/backlog/play-suggestions";
 import { getSteamLaunchUrl, getSteamStoreUrl } from "@/lib/steam/assets";
 import type { Controls } from "./game-controls";
 import { GameIdentityBanner } from "./game-identity-banner";
@@ -25,7 +26,7 @@ import { GamePicker } from "./game-picker";
 import { useMacListings } from "./use-mac-listings";
 
 type Save = (edit: BedtimeEdit) => Promise<boolean>;
-type Editor = { kind: "add" } | { kind: "move" | "impression"; game: PlayGame };
+type Editor = { kind: "add"; suggestions?: boolean } | { kind: "move" | "impression"; game: PlayGame };
 
 function gameContext(game: PlayGame) {
   const mac = game.macSupported ? "Mac listed" : game.macSupported === false ? "Mac not listed" : "Mac unknown";
@@ -75,7 +76,8 @@ export function BedtimeQueue({ library, controls, onBedtime, checking }: Bedtime
           </h1>
           {!!queue.length && (
             <div className="flex items-center gap-2">
-              <GamePicker games={queue} busy={busy} bedtime checking={checking} />
+              <GamePicker games={queue} busy={busy} bedtime checking={checking}
+                controls={controls} active={library.items.filter(game => game.currentRotation)} />
               {add}
             </div>
           )}
@@ -147,7 +149,11 @@ export function BedtimeQueue({ library, controls, onBedtime, checking }: Bedtime
         <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed py-12 text-center">
           <Laptop className="size-8 text-muted-foreground" />
           <h2 className="font-medium">What do you want to try tonight?</h2>
-          {add}
+          <div className="flex flex-wrap justify-center gap-2">
+            {!!library.items.length && <Button className="h-10" variant="outline" disabled={busy}
+              onClick={() => setEditor({ kind: "add", suggestions: true })}><Dices />Suggest three</Button>}
+            {add}
+          </div>
         </div>
       )}
       {editor && (
@@ -234,9 +240,11 @@ function BedtimeDialog({ editor, items, queue, busy, save, close, checking }: {
 
   if (editor.kind === "add") {
     title = "Add to Bedtime";
-    description = checking ? "Checking Mac listings on Steam. You can add any game while this runs."
-      : "Steam's Mac listings may include older games. You can add any title from your library.";
-    content = <BedtimePicker items={items} busy={busy} add={gameId => commit(save({ gameId, command: "add" }))} />;
+    description = "Your main queue stays put. A Mac listing on Steam doesn't guarantee Apple silicon support.";
+    content = <BedtimePicker items={items} busy={busy} checking={checking} suggestions={editor.suggestions}
+      add={([gameId, ...alsoAdd], suggested) => commit(save({
+        gameId, command: "add", ...(alsoAdd.length > 0 && { alsoAdd }), ...(suggested && { suggested }),
+      }))} />;
   } else if (editor.kind === "move") {
     const target = queue[Number(position) - 1];
     const valid = !stale && target && target.id !== editor.game.id;
@@ -289,15 +297,28 @@ function BedtimeDialog({ editor, items, queue, busy, save, close, checking }: {
   );
 }
 
-function BedtimePicker({ items, busy, add }: { items: PlayGame[]; busy: boolean; add: (gameId: string) => void }) {
+function BedtimePicker({ items, busy, checking, suggestions, add }: {
+  items: PlayGame[]; busy: boolean; checking?: boolean; suggestions?: boolean;
+  add: (ids: string[], suggested: boolean) => void;
+}) {
+  const [discover, setDiscover] = useState(!!suggestions);
+  const [multiple, setMultiple] = useState(false);
+  const [selected, setSelected] = useState<PlayGame[]>([]);
+  const [offset, setOffset] = useState(0);
   const [query, setQuery] = useState("");
   const [macOnly, setMacOnly] = useState(false);
   const [limit, setLimit] = useState(20);
-  const available = items.filter(game => game.bedtimeRank == null && (!macOnly || game.macSupported));
-  const matches = query.trim() ? searchDashboardGames(available, query, { limit: available.length }) : available;
+  const choosing = discover || multiple;
+  const { picks, total } = discover ? suggestGames(items, { device: "mac", minutes: 30, discovery: true, offset })
+    : { picks: [], total: 0 };
+  const available = discover ? picks.map(pick => pick.game)
+    : items.filter(game => game.bedtimeRank == null && (!macOnly || game.macSupported));
+  const matches = !discover && query.trim() ? searchDashboardGames(available, query, { limit: available.length }) : available;
+  const remove = (id: string) => setSelected(selected.filter(item => item.id !== id));
+
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      {!discover && <div className="flex flex-wrap gap-2">
         <div className="relative min-w-36 flex-1">
           <Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
           <Input type="search" aria-label="Search your library" placeholder="Title or Steam ID" className="h-10 pl-9"
@@ -307,27 +328,68 @@ function BedtimePicker({ items, busy, add }: { items: PlayGame[]; busy: boolean;
           onClick={() => { setMacOnly(!macOnly); setLimit(20); }}>
           <Laptop />Mac listed
         </Button>
+      </div>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button variant="outline" disabled={busy || !!selected.length} onClick={() => setDiscover(!discover)}>
+          {discover ? <><Search />Search library</> : <><Dices />Suggest three</>}
+        </Button>
+        {discover ? <span className="text-sm text-muted-foreground">Mac picks for 30 min</span> :
+          <Button variant="ghost" aria-pressed={multiple} disabled={busy || !!selected.length}
+            onClick={() => setMultiple(!multiple)}>
+            {multiple ? <CircleCheck /> : <Circle />}Select several
+          </Button>}
       </div>
+      {checking && <p role="status" className="text-sm text-muted-foreground">Checking Mac listings on Steam.</p>}
       <div className="max-h-[46dvh] min-h-0 overflow-y-auto">
-        {matches.slice(0, limit).map(game => (
-          <button key={game.id} type="button" disabled={busy} aria-label={`Add ${game.title} to Bedtime`}
-            onClick={() => add(game.id)}
-            className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-accent focus-visible:bg-accent">
-            <GameIdentityBanner title={game.title} steamAppId={game.steamAppId} className="w-16 rounded-md" />
-            <span className="min-w-0 flex-1">
-              <span className="line-clamp-2 font-medium wrap-anywhere">{game.title}</span>
-              <span className="text-xs wrap-anywhere text-muted-foreground">{gameContext(game)}</span>
-            </span>
-            <Plus className="size-4 shrink-0 text-primary" />
-          </button>
-        ))}
-        {!matches.length && <p role="status" className="py-2 text-muted-foreground">
-          {macOnly ? "No matches. Turn off Mac listed to include other games." : "No other games match. Games already in Bedtime are hidden."}
+        {matches.slice(0, limit).map((game, index) => {
+          const checked = selected.some(item => item.id === game.id);
+          return (
+            <button key={game.id} type="button" disabled={busy || (!checked && selected.length >= BEDTIME_BATCH_LIMIT)}
+              aria-label={choosing ? `Select ${game.title}` : `Add ${game.title} to Bedtime`}
+              aria-pressed={choosing ? checked : undefined} aria-describedby={`bedtime-info-${game.id}`}
+              onClick={() => !choosing ? add([game.id], false) : checked ? remove(game.id) : setSelected([...selected, game])}
+              className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-accent focus-visible:bg-accent aria-pressed:bg-primary/10 disabled:opacity-50">
+              <GameIdentityBanner title={game.title} steamAppId={game.steamAppId} className="w-16 rounded-md" />
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="line-clamp-2 font-medium wrap-anywhere">{game.title}</span>
+                <span id={`bedtime-info-${game.id}`} className="grid gap-0.5">
+                  <span className="text-xs wrap-anywhere text-muted-foreground">{gameContext(game)}</span>
+                  {discover && <span className="text-sm leading-snug">{picks[index].reason}</span>}
+                </span>
+              </span>
+              {!choosing ? <Plus className="size-4 shrink-0 text-primary" /> : checked ?
+                <CircleCheck className="size-5 shrink-0 text-primary" /> : <Circle className="size-5 shrink-0 text-muted-foreground" />}
+            </button>
+          );
+        })}
+        {!matches.length && !(discover && checking) && <p role="status" className="py-2 text-muted-foreground">
+          {discover ? "No more eligible Mac listings. Search your library to add any game." :
+            macOnly ? "No matches. Turn off Mac listed to include other games." : "No other games match. Games already in Bedtime are hidden."}
         </p>}
         {matches.length > limit && (
           <Button variant="ghost" className="h-10 w-full" onClick={() => setLimit(limit + 20)}>Show more</Button>
         )}
       </div>
+      {discover && (offset > 0 || total > PICK_COUNT) && (
+        <div className="flex justify-between">
+          <Button variant="ghost" disabled={busy || offset === 0} onClick={() => setOffset(offset - PICK_COUNT)}>Previous</Button>
+          <Button variant="ghost" disabled={busy || offset + PICK_COUNT >= total} onClick={() => setOffset(offset + PICK_COUNT)}>More picks</Button>
+        </div>
+      )}
+      {choosing && <>
+        {!!selected.length && <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
+          {selected.map(game => (
+            <Button key={game.id} variant="secondary" size="sm" className="max-w-full" disabled={busy}
+              aria-label={`Deselect ${game.title}`} onClick={() => remove(game.id)}>
+              <span className="truncate">{game.title}</span><X />
+            </Button>
+          ))}
+        </div>}
+        {selected.length === BEDTIME_BATCH_LIMIT && <p role="status">Add up to {BEDTIME_BATCH_LIMIT} at once.</p>}
+        <Button size="lg" disabled={busy || !selected.length} onClick={() => add(selected.map(game => game.id), discover)}>
+          {selected.length ? `Add ${selected.length} to Bedtime` : "Select games to add"}
+        </Button>
+      </>}
     </>
   );
 }

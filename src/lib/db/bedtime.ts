@@ -1,6 +1,8 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { games } from "@/db/schema";
 import { bedtimeMoves, type BedtimeRequest } from "@/lib/backlog/bedtime";
+import { isPlayableStatus } from "@/lib/backlog/queue";
+import { isRotationSkipActive } from "@/lib/backlog/rotation-fill";
 import { fetchMacPlatforms, MAC_LOOKUP_LIMIT } from "@/lib/steam/store-browse";
 import { type AppUser, withUserDb } from "./client";
 import { withBoardChange } from "./repository";
@@ -21,6 +23,33 @@ export async function applyBedtimeEdit(user: AppUser, edit: BedtimeRequest) {
     });
   }
   return withBoardChange(user, async tx => {
+    if (edit.command === "add") {
+      // Every pick must still be available. A stale pick cancels the whole
+      // selection so the player can review it and Undo stays a single step.
+      const ids = [edit.gameId, ...(edit.alsoAdd ?? [])];
+      const selected = await tx.select({
+        rank: games.bedtimeRank, macSupported: games.macSupported, status: games.status,
+        parkedForLater: games.parkedForLater, syncState: games.syncState,
+        currentRotation: games.currentRotation, coopRotation: games.coopRotation,
+        rotationSkipUntil: games.rotationSkipUntil, deferUntilGameId: games.deferUntilGameId,
+      }).from(games).where(and(eq(games.userId, user.id), inArray(games.id, ids))).for("update");
+      if (edit.expectedRank !== null || selected.length !== ids.length || selected.some(game => game.rank != null)) {
+        throw new Error(stale);
+      }
+      if (edit.suggested && selected.some(game => !game.macSupported || game.currentRotation || game.coopRotation ||
+          game.syncState === "missing_from_latest_sync" || !isPlayableStatus(game) || isRotationSkipActive(game))) {
+        throw new Error("A suggestion changed. Refresh to get new picks.");
+      }
+      const added = await tx.execute(sql`
+        update public.games g set bedtime_rank =
+          coalesce((select max(bedtime_rank) from public.games where user_id = ${user.id}), 0) + pick.ord::integer
+        from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) with ordinality as pick(id, ord)
+        where g.user_id = ${user.id} and g.id = pick.id::uuid and g.bedtime_rank is null
+        returning g.id
+      `);
+      if (added.length !== ids.length) throw new Error(stale);
+      return;
+    }
     const [game] = await tx.select({ rank: games.bedtimeRank, tried: games.bedtimeTried })
       .from(games).where(where).for("update");
     if (!game || game.rank !== edit.expectedRank) throw new Error(stale);
@@ -36,10 +65,7 @@ export async function applyBedtimeEdit(user: AppUser, edit: BedtimeRequest) {
     const rows = await tx.select({ id: games.id, bedtimeRank: games.bedtimeRank })
       .from(games).where(and(eq(games.userId, user.id), sql`${games.bedtimeRank} is not null`))
       .orderBy(asc(games.bedtimeRank));
-    if (edit.command === "add") {
-      await tx.update(games).set({ bedtimeRank: (rows.at(-1)?.bedtimeRank ?? 0) + 1 }).where(where);
-      return;
-    }
+
     const changed = bedtimeMoves(rows.map(row => ({ ...row, bedtimeRank: row.bedtimeRank! })), edit);
     if (!changed.length) return;
     const changes = sql`jsonb_to_recordset(${JSON.stringify(changed)}::jsonb) as c(id uuid, rank integer)`;

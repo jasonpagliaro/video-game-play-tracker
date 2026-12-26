@@ -95,7 +95,13 @@ Choose **Pick for me** on Home or Queue. Choose PC, Steam Deck or Mac, then set 
 
 Each pick explains why it surfaced. Quick sessions favor familiar games, recent play, resume notes and ready PC installs. Longer sessions make room for a fresh start. Estimates cover the whole game. The tracker has no measured session lengths or remaining-time estimates. Deck picks require Steam Verified or Playable status. Mac picks require a Steam Mac listing.
 
-Open a title for details or choose **Next three** to see more. If fewer games qualify, you see the remaining matches. Suggestions leave both queues, manual decisions, deferrals and Undo untouched.
+Open a title for details or choose **Next three** to see more. Steam links leave the tracker unchanged. For PC picks, **Launch** or **Install** uses the paired PC's install status. For unknown installs, Deck and Mac, **Open in Steam** opens the library entry.
+
+**Start** moves a game to Now playing. At capacity, **Swap in** asks which solo game to send back to the queue. **Back to picks** cancels without losing the page. Locked titles keep their positions. Starting a Bedtime pick keeps it in Bedtime too.
+
+On an empty Bedtime list choose **Suggest three**, or find it in **Add game** on an existing list. Select Mac picks for a 30-minute session, or use **Select several** in search. Add up to 20 in selection order. Undo reverses the batch without moving the main queue.
+
+In the unfiltered full queue, **Jump to position** skips directly to a numbered row on long lists. Return from a game or reload in the same browser tab to resume your view. When browser storage is available the tracker remembers the tab, search, filters and range, then looks for the same game. Bulk selections are never restored.
 
 ### Check in while playing
 
@@ -115,7 +121,7 @@ Open **Skip** on a queued game or **Defer** in a playing game's menu. **Next wee
 
 Go to **Queue → Bedtime** or choose **Add to Bedtime** in a game's menu. Search the library by name or Steam ID. **Mac listed** uses Steam's platform information. Older releases may still be incompatible with your Mac. Past Mac play is shown separately. You can add any title, even if its listing is unknown.
 
-Use the grip, arrow buttons or position picker to arrange Bedtime. Launch opens Steam. **Tried** and the short impression are independent of status and resume notes. Removing a game from Bedtime keeps those details for next time. Only the **Main queue** section of the game menu changes the main plan. Undo is available for 15 seconds after board changes. Impressions are edited directly.
+Use the grip, arrow buttons or position picker to arrange Bedtime. Launch opens Steam. **Tried** and the short impression are independent of status and resume notes. Removing a game from Bedtime keeps those details for next time. The **Main queue** menu and explicit **Start** or **Swap in** actions in the picker can change the main plan. Undo is available for 15 seconds after board changes. Impressions are edited directly.
 
 Opening Bedtime or selecting Mac in the picker checks missing Mac listings in up to six batches of 128 IDs. Each Steam request covers at most 32 games. Missing evidence stays unknown and can retry after a day. Regular Steam enrichment also refreshes these listings.
 

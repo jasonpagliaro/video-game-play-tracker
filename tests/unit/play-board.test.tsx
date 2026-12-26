@@ -74,13 +74,71 @@ describe("filtering games", () => {
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const order = () => Array.from(document.querySelectorAll<HTMLLIElement>("[data-list-game]"), row => row.value);
 
+  it("hands off to Steam without writing and starts only on explicit request", async () => {
+    const data = buildPlayLibrary([
+      game({ id: "Playing", installed: true, currentRotation: true }),
+      { ...game({ id: "Pinned", queueRank: 1000, queueLocked: true, steamAppId: 21 }), detectedInstalled: false },
+      game({ id: "New pick", queueRank: 2000, steamAppId: 33, bedtimeRank: 4000 }),
+    ], { ...defaultSettings(), maxActiveRotationCount: 2 }, now);
+    render(<PlayBoard library={data} />);
+    click("Pick for me");
+    const dialog = within(screen.getByRole("dialog"));
+    for (const [name, href] of [
+      ["Launch Playing", "steam://run/100"], ["Install Pinned", "steam://install/21"],
+      ["Open in Steam New pick", "steam://nav/games/details/33"],
+    ]) {
+      const link = dialog.getByRole("link", { name });
+      expect(link.getAttribute("href")).toBe(href);
+      link.addEventListener("click", event => event.preventDefault());
+      fireEvent.click(link);
+    }
+    expect(dialog.getByText("Queue spot locked")).toBeTruthy();
+    expect(dialog.getAllByRole("button", { name: /^Start / })).toHaveLength(1);
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+    click("Start New pick in Now playing");
+    await waitFor(() => expect(actions.rotationCommandFeedbackAction).toHaveBeenCalledTimes(1));
+    expect(Object.fromEntries(actions.rotationCommandFeedbackAction.mock.calls[0][0])).toMatchObject({
+      gameId: "New pick", command: "play", expectedRank: "2000", expectedBedtimeRank: "4000", fromPicker: "true",
+    });
+    expect(actions.bedtimeAction).not.toHaveBeenCalled();
+  });
+
+  it("returns to the same picks on cancel and swaps only the chosen game at capacity", async () => {
+    const data = buildPlayLibrary([
+      game({ id: "Active", currentRotation: true, status: "in_progress" }),
+      ...Array.from({ length: 6 }, (_, i) => game({ id: "Pick " + i, queueRank: (i + 1) * 1000,
+        steamDeckCompatibilityCategory: "verified" })),
+    ], { ...defaultSettings(), maxActiveRotationCount: 1 }, now);
+    render(<PlayBoard library={data} />);
+    click("Pick for me");
+    const picker = within(screen.getByRole("dialog"));
+    for (const name of ["Steam Deck", "1h"]) fireEvent.click(picker.getByRole("radio", { name }));
+    click("Next three");
+    const trigger = picker.getAllByRole("button", { name: /^Swap in Pick/ })[0];
+    const title = trigger.getAttribute("aria-label")!.slice("Swap in ".length);
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "Swap in " + title })).toBeTruthy();
+    click("Back to picks");
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    for (const name of ["Steam Deck", "1h"]) expect(picker.getByRole("radio", { name, checked: true })).toBeTruthy();
+    expect(picker.getByRole("button", { name: "Previous picks" })).toBeTruthy();
+    expect(actions.rotationCommandFeedbackAction).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Swap in " + title })).getByText("Active"));
+    await waitFor(() => expect(actions.rotationCommandFeedbackAction).toHaveBeenCalledTimes(1));
+    expect(Object.fromEntries(actions.rotationCommandFeedbackAction.mock.calls[0][0])).toMatchObject({
+      gameId: title, command: "play", replacementGameId: "Active", fromPicker: "true",
+    });
+  });
+
   it("offers three explainable picks on request and pages without changing the board", () => {
     render(<PlayBoard library={filteredLibrary} />);
     const initial = order();
     expect(screen.queryByRole("dialog")).toBeNull();
     click("Pick for me");
     const dialog = within(screen.getByRole("dialog"));
-    const links = () => dialog.getAllByRole("link").map(link => link.getAttribute("href"));
+    const links = () => dialog.getAllByRole("link").map(link => link.getAttribute("href"))
+      .filter(href => href?.startsWith("/games/"));
     const first = links();
     expect(first).toHaveLength(3);
     expect(first).toContain("/games/Current");
@@ -108,7 +166,8 @@ describe("filtering games", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Together" } });
     click("Pick for me");
     const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByRole("link").getAttribute("href")).toBe("/games/Together");
+    expect(dialog.getByRole("link", { name: /^Together/ }).getAttribute("href")).toBe("/games/Together");
+    expect(dialog.getByRole("link", { name: "Open in Steam Together" }).getAttribute("href")).toBe("steam://nav/games/details/100");
     expect(dialog.getByText(/Queue #2.*Deck Verified.*~5h total/)).toBeTruthy();
     expect(dialog.getByText(/Only one game matches/)).toBeTruthy();
     click("Close");
@@ -133,7 +192,8 @@ describe("filtering games", () => {
     await dialog.findByText(/Mac listed/);
     select("PC");
     select("Mac");
-    expect(dialog.getByRole("link").getAttribute("href")).toBe("/games/Notebook");
+    expect(dialog.getByRole("link", { name: /^Notebook/ }).getAttribute("href")).toBe("/games/Notebook");
+    expect(dialog.getByRole("link", { name: "Open in Steam Notebook" }).getAttribute("href")).toBe("steam://nav/games/details/42");
     expect(actions.checkMacSupportAction).toHaveBeenCalledTimes(1);
     expect(data.items[0].macSupported).toBeNull();
     for (const [name, action] of Object.entries(actions)) {

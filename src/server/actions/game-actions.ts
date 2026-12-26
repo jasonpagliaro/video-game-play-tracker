@@ -298,6 +298,7 @@ export async function rotationCommandFeedbackAction(formData: FormData) {
     }
     const token = await applyRotationCommand(user, {
       gameId, command, replacementGameId, days, ...expectedGameState(formData),
+      fromPicker: formData.get("fromPicker") === "true",
       ...(command === "weekend" && { timeZone: String(formData.get("timeZone") ?? "").slice(0, 80) }),
       ...(command === "after_game" && { prerequisiteId: String(formData.get("prerequisiteId") ?? "") }),
       ...(targetGameId && { targetGameId, expectedTargetRank }),
@@ -350,11 +351,13 @@ export async function bedtimeAction(input: unknown) {
     const parsed = bedtimeRequest.safeParse(input);
     if (!parsed.success) throw new Error("Check your Bedtime selection and try again.");
     const token = await applyBedtimeEdit(user, parsed.data);
-    const { command, tried, gameId } = parsed.data;
-    const message = command === "add" ? "Added to Bedtime." : command === "remove" ? "Removed from Bedtime."
+    const { command, tried, gameId, alsoAdd } = parsed.data;
+    const message = alsoAdd ? `Added ${alsoAdd.length + 1} games to Bedtime.`
+      : command === "add" ? "Added to Bedtime." : command === "remove" ? "Removed from Bedtime."
       : command === "tried" ? (tried ? "Marked as tried." : "Marked as untried.")
       : command === "impression" ? "Impression saved." : "Bedtime order updated.";
     revalidateApp(gameId);
+    for (const id of alsoAdd ?? []) revalidateGame(id);
     await setActionFeedback("success", message, token);
     return { ok: true as const };
   } catch (error) {

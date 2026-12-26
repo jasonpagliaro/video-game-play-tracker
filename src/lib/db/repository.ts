@@ -1333,7 +1333,7 @@ export async function applyRotationCommand(
   user: AppUser,
   input: ExpectedGameState & {
     gameId: string; command: RotationCommand; replacementGameId?: string; days?: number;
-    timeZone?: string; prerequisiteId?: string;
+    timeZone?: string; prerequisiteId?: string; fromPicker?: boolean;
     targetGameId?: string; expectedTargetRank?: number;
   },
 ) {
@@ -1343,6 +1343,11 @@ export async function applyRotationCommand(
     if (!target) throw new Error("Game not found.");
     checkGameState(target, input);
     const { command } = input;
+    if (input.fromPicker && (command !== "play" || target.queueLocked ||
+        target.syncState === "missing_from_latest_sync" || !isQueueEligible(target) ||
+        isRotationSkipActive(target, new Date()) || (target.queueRank == null && target.bedtimeRank == null))) {
+      throw new Error("This pick is no longer available. Check the board and pick again.");
+    }
     if (command === "clear_skips") {
       if (target.rotationSkipCount < 2 || target.queueRank == null) throw new Error("This game is no longer due for review.");
       await tx.update(games).set({ rotationSkipCount: 0, rotationLastSkippedAt: null }).where(where);

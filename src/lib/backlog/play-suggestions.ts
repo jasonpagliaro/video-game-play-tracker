@@ -9,17 +9,19 @@ type Options = {
   minutes: SessionMinutes;
   coop?: boolean;
   bedtime?: boolean;
+  discovery?: boolean;
   offset?: number;
 };
 
 const interest = { high: 36, medium: 8, unknown: 0, low: -45 };
 export const PICK_COUNT = 3;
 
-function eligible(game: PlayGame, { device, coop, bedtime }: Options) {
+function eligible(game: PlayGame, { device, coop, bedtime, discovery }: Options) {
   if (!game.suggestible || (game.coopRotation && !coop)) return false;
   if (device === "deck" && game.deck !== "verified" && game.deck !== "playable") return false;
   if (device === "mac" && game.macSupported !== true) return false;
   const onBedtime = device === "mac" && game.bedtimeRank != null;
+  if (discovery) return device === "mac" && !onBedtime && game.playable && !game.currentRotation && !game.coopRotation;
   if (bedtime) return onBedtime;
   return game.queuePosition != null || game.currentRotation || game.coopRotation || onBedtime;
 }

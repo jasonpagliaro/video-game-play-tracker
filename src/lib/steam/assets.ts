@@ -21,6 +21,11 @@ export function getSteamLaunchUrl(steamAppId: number | null | undefined) {
   return `steam://run/${steamAppId}`;
 }
 
+export function getSteamLibraryUrl(steamAppId: number | null | undefined) {
+  if (!isValidSteamAppId(steamAppId)) return null;
+  return `steam://nav/games/details/${steamAppId}`;
+}
+
 export function getSteamIdentityLabel(steamAppId: number | null | undefined) {
   return isValidSteamAppId(steamAppId) ? `Steam App ${steamAppId}` : "Manual / unmatched";
 }

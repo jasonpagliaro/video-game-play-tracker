@@ -18,6 +18,7 @@ import {
   autoSaveGameFieldAction, bedtimeAction, boardBatchAction, queueCommandFeedbackAction, rotationCommandFeedbackAction,
 } from "@/server/actions/game-actions";
 import { DashboardGameSearch } from "./dashboard-game-search";
+import { QueueJump, tabs, useBoardNavigation, type Tab } from "./board-navigation";
 import { AppliedFilters, FilterMenu, usePlayFilters } from "./play-filters";
 import { MoreActions, RowActions, type Controls, type GameDialog } from "./game-controls";
 import { ActionDialog } from "./game-dialog";
@@ -27,11 +28,10 @@ import { QueueDragHandle } from "./queue-drag-handle";
 import { QueueCheck, QueueToolbar, useQueueSelection } from "./queue-selection";
 
 const BedtimeQueue = dynamic(() => import("./bedtime-queue").then(mod => mod.BedtimeView));
-const tabs = { queue: "Up next", later: "Later", recent: "Recently added", inbox: "Inbox", review: "Review skips" } as const;
-type Tab = keyof typeof tabs;
 
-export function PlayBoard({ library, sync, queuePage = false, bedtime = false }: {
+export function PlayBoard({ library, sync, queuePage = false, bedtime = false, sessionKey = "board:local" }: {
   library: PlayLibrary;
+  sessionKey?: string;
   sync?: ReactNode;
   queuePage?: boolean;
   bedtime?: boolean;
@@ -55,6 +55,15 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false }:
   const matches = searching ? searchDashboardGames(items, query, { limit: items.length }) : items;
   const results = narrow(searching ? matches : lists[tab]);
   const visible = results.slice(0, limit);
+  const { ref, onClickCapture, jump } = useBoardNavigation({
+    sessionKey, href: bedtime ? "/queue?view=bedtime" : queuePage ? queueHref : "/" + queueHref.slice("/queue".length),
+    tab, query, limit, results, expand: setLimit,
+    restore(view) {
+      setTab(view.tab);
+      setQuery(view.query);
+      setLimit(Math.min(view.limit, Math.max(items.length, pageSize)));
+    },
+  });
   const reorderable = !filtered && !searching && tab === "queue" &&
     (!queuePage || visible.filter((game) => !game.queueLocked).length > 1);
 
@@ -120,7 +129,9 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false }:
           form.set("expectedSkipUntil", game.skipUntil?.toString() ?? "");
           form.set("expectedDependency", game.deferUntilGameId ?? "");
           form.set("expectedSkipCount", String(game.skipCount));
-          if (bedtime) form.set("expectedBedtimeRank", String(game.bedtimeRank));
+          if (bedtime || (options.fromPicker && game.bedtimeRank != null)) {
+            form.set("expectedBedtimeRank", String(game.bedtimeRank));
+          }
           if (command === "weekend") form.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
           for (const [key, value] of Object.entries(options)) {
             if (value != null) form.set(key, String(value));
@@ -156,19 +167,20 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false }:
   }
   const actionDialog = dialog && <ActionDialog dialog={dialog} close={() => setDialog(null)} controls={controls} items={items} lists={lists} />;
   if (bedtime) return (
-    <>
+    <div className="contents" ref={ref} onClickCapture={onClickCapture}>
       <BedtimeQueue library={library} controls={controls} onBedtime={onBedtime} />
       {actionDialog}
-    </>
+    </div>
   );
   return (
-    <div data-play-board className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-6 px-4 py-4 sm:gap-8 sm:px-7 sm:py-6 xl:px-10 xl:py-8">
+    <div data-play-board ref={ref} onClickCapture={onClickCapture}
+      className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-6 px-4 py-4 sm:gap-8 sm:px-7 sm:py-6 xl:px-10 xl:py-8">
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {items.length > 0 && <DashboardGameSearch count={items.length} query={query}
           onSearch={(value) => { setQuery(value); setLimit(value.trim() ? 25 : pageSize); }} />}
         <div className="flex flex-wrap items-center justify-between gap-2 max-sm:w-full sm:gap-3">
           {!!items.length && (
-            <GamePicker games={matches} busy={busy || selection.active} filters={filters}
+            <GamePicker games={matches} busy={busy || selection.active} filters={filters} controls={controls} active={active}
               scope={[...(searching ? ["Search results"] : []), ...chips.map(chip => chip.key === "installed" ? "Installed on PC" : chip.label)]} />
           )}
           {sync && <div>{sync}</div>}
@@ -247,6 +259,8 @@ export function PlayBoard({ library, sync, queuePage = false, bedtime = false }:
             )}
             {busy && <LoaderCircle className="size-4 animate-spin text-primary" aria-label="Saving" />}
             <div className="ml-auto flex items-center gap-1 sm:gap-2">
+              {queuePage && !filtered && !searching && tab === "queue" && !selection.active && results.length > pageSize &&
+                <QueueJump count={results.length} jump={jump} />}
               {!!items.length && <FilterMenu filters={filters} chips={chips} onChange={changeFilters}
                 count={results.length} busy={busy} />}
               {!selection.active && !searching && <QueueToolbar selection={selection} />}

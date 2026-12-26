@@ -36,6 +36,7 @@ export type Controls = {
     days?: number;
     prerequisiteId?: string;
     replacementGameId?: string;
+    fromPicker?: boolean;
     targetGameId?: string;
   }) => void;
 };

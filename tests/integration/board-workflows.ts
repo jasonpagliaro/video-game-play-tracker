@@ -30,6 +30,22 @@ async function main() {
     assert.equal((await get(7)).inboxPending, false);
     assert.equal((await get(7)).coopRotation, true);
     assert.equal((await get(8)).currentRotation, true);
+    const fromPicker = { command: "play", fromPicker: true } as const;
+    await assert.rejects(applyRotationCommand(user, { ...fromPicker, gameId: id(1) }), /full/);
+    for (const n of [2, 3, 7, 8]) {
+      await assert.rejects(applyRotationCommand(user, { ...fromPicker, gameId: id(n), replacementGameId: id(8) }), /no longer available/);
+    }
+    const beforePick = await select(1, 2, 3, 4, 5, 6, 7, 8);
+    const swapped = await applyRotationCommand(user, {
+      ...fromPicker, gameId: id(4), expectedRank: 4000, replacementGameId: id(8),
+    });
+    assert(swapped);
+    assert.equal((await get(4)).currentRotation, true);
+    assert.equal((await get(8)).queueRank, 4000);
+    assert.equal((await get(3)).queueLocked, true);
+    await undoBoardChange(user, swapped);
+    assert.deepEqual(await select(1, 2, 3, 4, 5, 6, 7, 8), beforePick);
+    assert.equal((await get(8)).currentRotation, true);
     await saveResumeNote(user, id(7), "Get the keys", null);
     await assert.rejects(saveResumeNote(user, id(7), "Old tab", null), /changed elsewhere/);
     await assert.rejects(applyRotationCommand(user, { gameId: id(7), command: "play" }), /full/);
