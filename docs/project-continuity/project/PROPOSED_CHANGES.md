@@ -8,48 +8,17 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 25, 2026. The order below is a recommendation. Each follow-up needs a separate decision.
+Updated December 25, 2026. The owner selected Phases 1 and 2. Phase 3 is queued for review.
 
-| Priority | Change | What it would mean while playing |
+| Phase | State | Scope |
 | --- | --- | --- |
-| Implemented | Home, queue and Steam refresh | See what you are playing, swap games without losing notes, move any game by position, revisit deferrals and check Steam manually or automatically. |
-| 1 | [Undo the last change](#undo-the-last-change) | Tap Undo after a mistaken swap or move, even if the game just disappeared from view. |
-| 2 | [Review new games once](#review-new-games-once) | Decide what to do with each purchase once. Unreviewed games stay available until you decide. |
-| 3 | [Filter for tonight](#filter-for-tonight) | Narrow the queue to what works right now, including installed, co-op and Deck Verified games. Keep the saved order. |
-
-Achievement refresh, structured check-ins and better Deck confidence labels remain open below. The first pass keeps the five-game default, manual decisions and existing Steam settings. The recurring job runs daily and there is no additional scheduler.
+| 1 | Implemented | [Undo](#undo-the-last-change), drag across sections, multi-select and keyboard shortcuts |
+| 2 | Implemented | [Inbox](#review-new-games-once), Steam activity detection, resume notes and separate co-op rotation |
+| 3A | Proposed first | [Filter for tonight](#filter-for-tonight) by installed status, device, time and group |
+| 3B | Proposed | [Smarter deferrals and queue health](#smarter-deferrals-and-queue-health) |
+| 3C | Proposed | [Personalized suggestions](#personalized-suggestions) using explicit preferences |
 
 ## Proposed
-
-### Undo the last change
-
-- title: Undo the last change
-- date: 2026-12-25
-- proposer: AI
-- problem: A mistaken move to the bottom or an unintended swap takes multiple actions to unwind.
-- evidence: Home can move any game to the bottom in one selection. The feedback banner confirms the action but stores no prior position.
-- proposed change: Offer Undo for 15 seconds after a reorder, pause, swap or deferral. Save only the changed fields and validate the current state before restoring them.
-- affected files: src/server/actions/game-actions.ts, src/lib/db/repository.ts, src/components/ui/action-feedback-announcer.tsx
-- risk level: medium
-- rank: P2
-- input level: user required
-- acceptance criteria: Undo restores the exact affected queue and rotation positions on desktop and mobile. A later conflicting edit cancels the reversal. Notes, playtime and unrelated changes survive.
-- decision: Proposed first because it makes changing the queue less risky.
-
-### Review new games once
-
-- title: Review new games once
-- date: 2026-12-25
-- proposer: AI
-- problem: A time-based list cannot distinguish a new game that still needs a decision from one already reviewed.
-- evidence: Recently added covers 30 days. The current Steam settings leave automatic queue insertion off.
-- proposed change: Keep a separate unreviewed list. Offer Play, Queue, Later and Keep in library. Start with future imports and allow the player to opt into older additions.
-- affected files: src/db/schema.ts, src/lib/db/repository.ts, src/components/dashboard/play-board.tsx
-- risk level: medium
-- rank: P2
-- input level: user required
-- acceptance criteria: A purchase appears once, survives later syncs and stays visible until handled. A reviewed game stays reviewed across devices. Existing libraries are not turned into a new task list.
-- decision: Proposed second. Review the storage change before implementation.
 
 ### Filter for tonight
 
@@ -58,13 +27,43 @@ Achievement refresh, structured check-ins and better Deck confidence labels rema
 - proposer: AI
 - problem: Finding a game for a particular device or group requires browsing individual entries or a wide table.
 - evidence: The queue has hundreds of games. The tracker already stores installation, co-op category and Steam Deck compatibility. Home currently searches title and Steam ID.
-- proposed change: Add an optional filter menu for installed, co-op and official Deck Verified games. Keep filters local to the current view.
+- proposed change: Begin with installed, co-op and official Deck Verified filters. Add session length, controller preference and mood when coverage is reliable. Keep filters local to the current view.
 - affected files: src/lib/backlog/play-library.ts, src/components/dashboard/play-board.tsx
 - risk level: low
 - rank: P2
 - input level: user required
 - acceptance criteria: Combined filters narrow the list without writing ranks. Clearing them restores every game in its original spot. Unknown Deck status never counts as verified.
 - decision: Proposed third. Validate whether these are the filters the player would use.
+
+### Smarter deferrals and queue health
+
+- title: Smarter deferrals and queue health
+- date: 2026-12-25
+- proposer: AI
+- problem: A fixed number of days may expire before another game is finished.
+- evidence: Skip offers fixed durations. The tracker already has skip counts, completion dates and parked review dates.
+- proposed change: Start with next weekend and after a chosen game is finished. Offer an optional review of repeatedly skipped titles. Wait for a reliable release source before adding patch-based deferrals.
+- affected files: src/components/dashboard/game-controls.tsx, src/lib/backlog/rotation-fill.ts, src/lib/db/repository.ts
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Return only when the selected condition is met. Preserve early return. Never park, remove or demote a game silently.
+- decision: Queued for Phase 3 review.
+
+### Personalized suggestions
+
+- title: Personalized suggestions
+- date: 2026-12-25
+- proposer: AI
+- problem: Even a filtered queue can leave too many choices.
+- evidence: The library already stores interest, status, duration estimates and device information of varying confidence.
+- proposed change: After filters, offer a short list on demand with one reason per suggestion. Use explicit preferences and deterministic rules.
+- affected files: src/lib/backlog/play-library.ts, src/components/dashboard/play-board.tsx
+- risk level: low
+- rank: P3
+- input level: user required
+- acceptance criteria: Explain each pick, respect deferrals, distinguish estimates from confirmed facts and leave ranks unchanged.
+- decision: Queued for Phase 3 review. No AI integration or background job is proposed.
 
 ### Refresh achievements without losing prior evidence
 
@@ -112,6 +111,36 @@ Achievement refresh, structured check-ins and better Deck confidence labels rema
 - decision: Proposed for prioritization.
 
 ## Implemented
+
+### Undo the last change
+
+- title: Undo the last change
+- date: 2026-12-25
+- proposer: AI
+- problem: A mistaken move to the bottom or an unintended swap took multiple actions to unwind.
+- evidence: Home can move any game to the bottom in one selection. The feedback banner confirms the action but stores no prior position.
+- proposed change: Offer Undo for 15 seconds after a reorder, pause, swap or deferral. Save only the changed fields and validate the current state before restoring them.
+- affected files: src/server/actions/game-actions.ts, src/lib/db/repository.ts, src/components/ui/action-feedback-announcer.tsx
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Undo restores the exact affected queue and rotation positions on desktop and mobile. A later conflicting edit cancels the reversal. Notes, playtime and unrelated changes survive.
+- decision: Implemented in Phase 1 with a 15-second button and server-side conflict checks. See decision 0002.
+
+### Review new games once
+
+- title: Review new games once
+- date: 2026-12-25
+- proposer: AI
+- problem: A time-based list cannot distinguish a new game that still needs a decision from one already reviewed.
+- evidence: Recently added covers 30 days. The current Steam settings leave automatic queue insertion off.
+- proposed change: Keep a separate unreviewed list. Offer Play, Queue, Later and Keep in library. Start with future imports and allow the player to opt into older additions.
+- affected files: src/db/schema.ts, src/lib/db/repository.ts, src/components/dashboard/play-board.tsx
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: A purchase appears once, survives later syncs and stays visible until handled. A reviewed game stays reviewed across devices. Existing libraries are not turned into a new task list.
+- decision: Implemented in Phase 2 for new imports. Older games remain accessible via Recently added and library search. No historical review tasks were created. See decision 0002.
 
 ### Protect the last rotation slot
 

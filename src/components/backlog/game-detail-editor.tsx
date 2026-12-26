@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { ChevronsUp, ListPlus, Minus, Plus } from "lucide-react";
 
 import { AutoSaveStatus } from "@/components/autosave/auto-save-status";
@@ -89,7 +90,7 @@ export function GameDetailEditor({
     }
     if (
       value === "in_progress" &&
-      !game.currentRotation &&
+      !game.currentRotation && !game.coopRotation &&
       settings.inProgressAddsToRotationWhenSpace &&
       activeFull
     ) {
@@ -157,6 +158,12 @@ export function GameDetailEditor({
               options={PERSONAL_INTERESTS.map((value) => ({ value, label: INTEREST_LABELS[value] }))}
             />
             <QueueMembershipControl game={game} />
+            {game.resumeNote && (
+              <div className="grid gap-2 md:col-span-2">
+                <h3 className="text-sm font-medium">Where I left off</h3>
+                <p className="text-sm break-words whitespace-pre-wrap text-muted-foreground">{game.resumeNote}</p>
+              </div>
+            )}
             <div className="grid gap-2 md:col-span-2">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="game-notes">Notes</Label>
@@ -225,6 +232,7 @@ function AutoSaveSelectField({
 }
 
 function QueueMembershipControl({ game }: { game: Game }) {
+  if (game.coopRotation) return <Link href="/#coop" className="text-sm text-primary hover:underline">Playing in co-op</Link>;
   const queued = game.queueRank != null;
   const eligible = canAddToQueue(game);
 
@@ -342,5 +350,5 @@ function canAddToQueue(game: Game) {
 }
 
 function canForceNextInQueue(game: Game) {
-  return !game.currentRotation;
+  return !game.currentRotation && !game.coopRotation;
 }

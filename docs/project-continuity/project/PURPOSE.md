@@ -23,6 +23,7 @@ AI recommendations are intentionally deferred. Current product behavior should s
 The original CSV tracker grew into a request for a reusable Steam profile-based web application. The product should help players decide what to play and when to finish, pause, abandon or revisit it. See the original requirements and dashboard screenshot in [Game Backlog Tracker Setup](https://chatgpt.com/c/6a36ce96-3ee0-83e8-b845-9ac1beac5174).
 
 - Default to five active games with a configurable cap. Track installations separately. A purchase may replace an active game by choice.
+- Keep co-op sessions separate from the solo limit. Preserve a short return note across rotations, make board decisions reversible, and let players review new games or Steam activity without automatically switching what they play.
 - Account for category abundance across the whole eligible queue, including its tail. Keep the current rotation varied and respect manual selections, interest and existing progress.
 - Refresh ownership, additions, playtime and achievements for a selected Steam profile while preserving player decisions.
 - Track status, milestones and check-ins. Represent open-ended games separately. Make duration estimates, progress evidence and Steam Deck compatibility understandable.

@@ -177,7 +177,7 @@ export function rebalanceQueue(queue: QueueCandidate[], options?: { windowSize?:
 }
 
 export function isQueueEligible(candidate: QueueCandidate) {
-  if (candidate.currentRotation) return false;
+  if (candidate.currentRotation || candidate.coopRotation) return false;
   if (candidate.parkedForLater) return false;
   if (candidate.syncState === "ignored") return false;
   if (
@@ -258,11 +258,18 @@ export function forceNextInQueue(
   }));
 }
 
-/** Put a paused title in the first available slot, honoring locks and Force Next. */
-export function queuePausedGame(queue: QueueCandidate[], paused: QueueCandidate) {
+/** Insert at the chosen slot, or the first available slot by default. */
+export function queuePausedGame(queue: QueueCandidate[], paused: QueueCandidate, beforeId?: string, reserved = new Set<string>()) {
   const ordered = normalizeQueued(queue).filter((game) => game.id !== paused.id);
-  const available = (game: QueueCandidate) => !game.queueLocked && game.queueRank !== FORCED_NEXT_RANK;
-  const movable = [paused, ...ordered.filter(available)];
+  if (!beforeId && (ordered[0]?.queueRank ?? Infinity) > QUEUE_RULES.rankStep) {
+    return [{ ...paused, queueRank: QUEUE_RULES.rankStep }, ...ordered];
+  }
+  const available = (game: QueueCandidate) => !game.queueLocked && !reserved.has(game.id)
+    && (game.queueRank !== FORCED_NEXT_RANK || game.id === beforeId);
+  const movable = ordered.filter(available);
+  const insertAt = beforeId ? movable.findIndex((game) => game.id === beforeId) : 0;
+  if (insertAt === -1) throw new Error("That queue position is no longer available.");
+  movable.splice(insertAt, 0, paused);
   const lastRank = ordered.at(-1)?.queueRank ?? 0;
   const rankStep = QUEUE_RULES.rankStep;
   const endRank = (Math.ceil(lastRank / rankStep) + 1) * rankStep;

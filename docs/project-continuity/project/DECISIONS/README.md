@@ -13,3 +13,4 @@ Decision records capture durable choices that future sessions should not re-liti
 ## Records
 
 - `0001-adopt-project-continuity-system.md`: Adopt Project Continuity System MVP plus self-improvement.
+- `0002-play-board.md`: Keep solo and co-op rotations separate and board edits reversible.

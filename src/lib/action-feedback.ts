@@ -6,6 +6,7 @@ export type ActionFeedbackPayload = {
   id: string;
   status: ActionFeedbackStatus;
   message: string;
+  undoToken?: string;
 };
 
 export function createActionFeedback(status: ActionFeedbackStatus, message: string): ActionFeedbackPayload {
@@ -33,6 +34,7 @@ export function parseActionFeedback(value: string | undefined): ActionFeedbackPa
         id: parsed.id,
         status: parsed.status,
         message: parsed.message,
+        ...(parsed.status === "success" && typeof parsed.undoToken === "string" && { undoToken: parsed.undoToken }),
       };
     }
   } catch {

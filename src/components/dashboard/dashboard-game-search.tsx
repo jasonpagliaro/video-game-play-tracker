@@ -32,7 +32,7 @@ export function DashboardGameSearch({ count, query, onSearch }: {
         placeholder={`Search ${count.toLocaleString("en-US")} ${count === 1 ? "game" : "games"} or Steam ID`}
         onChange={(e) => onSearch(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Escape") onSearch(""); }}
-        className="h-10 rounded-xl border-border pr-10 pl-10 dark:bg-card [&::-webkit-search-cancel-button]:hidden" />
+        className="h-10 rounded-xl border-border pr-10 pl-10 max-[375px]:placeholder:text-sm max-sm:placeholder-shown:pr-3 dark:bg-card [&::-webkit-search-cancel-button]:hidden" />
       {query ? (
         <Button type="button" variant="ghost" size="icon-sm" className="absolute top-1/2 right-1.5 -translate-y-1/2"
           onClick={() => { onSearch(""); input.current?.focus(); }} aria-label="Clear search">

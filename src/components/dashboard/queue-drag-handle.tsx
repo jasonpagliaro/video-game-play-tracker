@@ -5,7 +5,12 @@ import { GripVertical } from "lucide-react";
 import type { PlayGame } from "@/lib/backlog/play-library";
 import type { Controls } from "./game-controls";
 
-type Target = { row: HTMLLIElement; game: PlayGame; command: "move_before" | "move_after" };
+type Target = {
+  element: HTMLElement;
+  label: string;
+  edge?: "top" | "bottom";
+  commit: () => void;
+};
 type Preview = { x: number; y: number; target: Target | null };
 
 export function QueueDragHandle({ game, queue, controls }: {
@@ -17,6 +22,7 @@ export function QueueDragHandle({ game, queue, controls }: {
   const cancel = useRef<(() => void) | null>(null);
   const suppressClick = useRef(false);
   const { busy, first, last, run, show } = controls;
+  const playing = game.currentRotation;
 
   // Cancel on a refreshed library, another pending action, or a list change.
   useEffect(() => () => cancel.current?.(), [game, busy]);
@@ -24,9 +30,9 @@ export function QueueDragHandle({ game, queue, controls }: {
   function begin(event: ReactPointerEvent<HTMLButtonElement>) {
     if (!event.isPrimary || event.button !== 0 || busy || cancel.current) return;
     const handle: HTMLButtonElement = event.currentTarget;
-    const parent = handle.closest("ol");
+    const parent = handle.closest<HTMLElement>("[data-play-board]");
     if (!parent) return;
-    const list = parent;
+    const board = parent;
     const { pointerId, clientX: startX, clientY: startY } = event;
     const listeners = new AbortController();
     const { signal } = listeners;
@@ -39,15 +45,33 @@ export function QueueDragHandle({ game, queue, controls }: {
     // Capture keeps the gesture alive outside the handle. Hit-test separately
     // so scrolling under a stationary finger also changes the destination.
     function destination(): Target | null {
-      const row = document.elementFromPoint(x, y)?.closest("li");
-      if (!row || row.parentElement !== list) return null;
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || !board.contains(hit)) return null;
+      if (playing) {
+        const empty = hit.closest<HTMLElement>("[data-pause-first]");
+        if (empty) return { element: empty, label: "Pause", commit: () => run(game, "pause") };
+      } else {
+        const card = hit.closest<HTMLElement>("[data-swap-game]");
+        if (card) {
+          const replacementGameId = card.dataset.swapGame;
+          return { element: card, label: "Swap", commit: () => run(game, "play", { replacementGameId }) };
+        }
+        const open = hit.closest<HTMLElement>("[data-start-game]");
+        if (open && !controls.full) return { element: open, label: "Start", commit: () => run(game, "play") };
+      }
+      const row = hit.closest<HTMLLIElement>("li[data-list-game]");
+      if (!row) return null;
       const target = queue[row.value - 1];
-      if (!target || target.queueLocked || target.id === game.id) return null;
-      return { row, game: target, command: row.value < game.queuePosition! ? "move_before" : "move_after" };
+      if (!target || target.id !== row.dataset.listGame || target.queueLocked || target.id === game.id) return null;
+      const before = playing || row.value < game.queuePosition!;
+      return {
+        element: row, label: (playing ? "Pause #" : "#") + row.value, edge: before ? "top" : "bottom",
+        commit: () => run(game, playing ? "pause" : before ? "move_before" : "move_after", { targetGameId: target.id }),
+      };
     }
 
     function paint() {
-      const bounds = list.getBoundingClientRect();
+      const bounds = board.getBoundingClientRect();
       const edge = 64;
       let scroll = 0;
       if (x >= bounds.left && x <= bounds.right && y >= Math.max(0, bounds.top) && y <= Math.min(window.innerHeight, bounds.bottom)) {
@@ -90,7 +114,7 @@ export function QueueDragHandle({ game, queue, controls }: {
       y = e.clientY;
       const target = dragging ? destination() : null;
       stop();
-      if (target) run(game, target.command, { targetGameId: target.game.id });
+      target?.commit();
     }, { signal });
     for (const type of ["pointercancel", "lostpointercapture"] as const) {
       handle.addEventListener(type, (e) => { if (e.pointerId === pointerId) stop(); }, { signal });
@@ -108,18 +132,24 @@ export function QueueDragHandle({ game, queue, controls }: {
   const target = preview?.target;
   return (
     <>
-      <button type="button" aria-disabled={busy}
-        className="-ml-2 -mr-1 grid h-10 w-8 shrink-0 touch-none cursor-grab place-items-center rounded-lg text-muted-foreground select-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing aria-disabled:cursor-wait sm:-mr-3"
-        aria-label={`Drag ${game.title} to reorder`} title="Drag to reorder, click to set position, or use the arrow keys"
-        aria-keyshortcuts="ArrowUp ArrowDown"
+      <button type="button" data-grip aria-disabled={busy}
+        className={`grid w-8 shrink-0 touch-none cursor-grab place-items-center rounded-lg select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing aria-disabled:cursor-wait ${
+          playing ? "absolute top-1 left-1 z-10 h-8 bg-black/60 text-white hover:bg-black/80" :
+            "-ml-2 -mr-1 h-10 text-muted-foreground hover:bg-muted hover:text-foreground sm:-mr-3"
+        }`}
+        aria-label={playing ? `Drag ${game.title} to Up next` : `Drag ${game.title} to reorder`}
+        title={playing ? "Drag to a queue position to pause, or click to swap" : "Drag to reorder or to Now playing. Click for position, or use the arrow keys."}
+        aria-keyshortcuts={playing ? undefined : "ArrowUp ArrowDown"}
         data-dragging={preview ? "true" : undefined}
         onPointerDown={begin}
         onContextMenu={(e) => e.preventDefault()}
         onClick={(e) => {
-          if (!busy && (!e.detail || !suppressClick.current)) show({ kind: "move", game });
+          if (!busy && (!e.detail || !suppressClick.current)) {
+            show(playing ? { kind: "pick", outgoing: game } : { kind: "move", game });
+          }
         }}
         onKeyDown={(e) => {
-          if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+          if (playing || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
           e.preventDefault();
           const up = e.key === "ArrowUp";
           if (!busy && !cancel.current && game.id !== (up ? first : last)) run(game, up ? "promote" : "demote");
@@ -131,12 +161,14 @@ export function QueueDragHandle({ game, queue, controls }: {
           style={{ left: Math.max(8, Math.min(preview.x + 12, window.innerWidth - 248)), top: preview.y > 60 ? preview.y - 52 : preview.y + 16 }}>
           <GripVertical className="size-4 shrink-0 text-primary" />
           <span className="truncate font-semibold">{game.title}</span>
-          {target && <span className="ml-auto text-primary tabular-nums">#{target.row.value}</span>}
+          {target && <span className="ml-auto shrink-0 text-primary tabular-nums">{target.label}</span>}
         </div>, document.body,
       )}
       {target && createPortal(
-        <span aria-hidden="true" className={`pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-primary ${target.command === "move_before" ? "top-0" : "bottom-0"}`} />,
-        target.row,
+        <span aria-hidden="true" className={target.edge ?
+          `pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-primary ${target.edge === "top" ? "top-0" : "bottom-0"}` :
+          "pointer-events-none absolute inset-0 z-20 rounded-[inherit] bg-primary/15 ring-2 ring-primary ring-inset"} />,
+        target.element,
       )}
     </>
   );

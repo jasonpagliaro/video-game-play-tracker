@@ -11,6 +11,8 @@ const actions = vi.hoisted(() => ({
   queueCommandFeedbackAction: vi.fn(),
   rotationCommandFeedbackAction: vi.fn(),
   autoSaveGameFieldAction: vi.fn(),
+  saveResumeNoteAction: vi.fn(),
+  boardBatchAction: vi.fn(),
 }));
 vi.mock("@/server/actions/game-actions", () => actions);
 
@@ -36,6 +38,36 @@ afterEach(() => {
 });
 
 describe("play lists", () => {
+  it("keeps co-op separate from solo capacity and shows the saved resume note", () => {
+    const withCoop = buildPlayLibrary([...items, game({
+      id: "Together", status: "in_progress", coopRotation: true, resumeNote: "Find the locker", notes: "General notes",
+    })], defaultSettings(), now);
+    render(<PlayBoard library={{ ...withCoop, cap: 2 }} />);
+    expect(screen.getByText("1 / 2")).toBeTruthy();
+    expect(screen.getByText("Find the locker")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Swap out Together" })).toBeNull();
+    expect(getPlayLists(withCoop.items).coop.map((g) => g.id)).toEqual(["Together"]);
+    expect(screen.getByRole("button", { name: "Add game" })).toBeTruthy();
+  });
+
+  it("combines recent activity and new games once, including auto-parked purchases", async () => {
+    const withInbox = buildPlayLibrary([...items,
+      game({ id: "Both", inboxPending: true, activityPending: true }),
+      game({ id: "Sandbox", inboxPending: true, status: "parked" }),
+      game({ id: "Hidden", activityPending: true, queueRank: 8000, rotationSkipUntil: tomorrow }),
+    ], defaultSettings(), now);
+    expect(getPlayLists(withInbox.items).inbox.map((g) => g.id)).toEqual(["Both", "Sandbox"]);
+    render(<PlayBoard library={withInbox} />);
+    fireEvent.click(screen.getByRole("button", { name: /Inbox/ }));
+    const parked = within(screen.getByText("Sandbox").closest("li")!);
+    expect(parked.getByRole("button", { name: "Keep parked" })).toBeTruthy();
+    fireEvent.click(parked.getByRole("button", { name: "Queue" }));
+    expect(Object.fromEntries(actions.rotationCommandFeedbackAction.mock.calls[0][0])).toMatchObject({
+      command: "return", gameId: "Sandbox", expectedStatus: "parked",
+    });
+    await waitFor(() => expect(screen.getByRole("region", { name: "Games" }).getAttribute("aria-busy")).toBe("false"));
+  });
+
   it("uses available positions, skips locked games on bumps, and leaves raw ranks alone", () => {
     const { queue, later, recent } = getPlayLists(library.items);
     expect(queue.map((g) => [g.id, g.queuePosition])).toEqual([["First", 1], ["Locked", 2], ["Other", 3]]);

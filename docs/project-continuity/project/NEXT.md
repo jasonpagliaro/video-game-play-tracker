@@ -2,11 +2,11 @@
 
 ## Recommended Next Action
 
-Review the [December 25 roadmap](PROPOSED_CHANGES.md#roadmap-for-review) with the owner. The first proposal is Undo for moves, swaps, pauses and deferrals. After selection, test a stale reversal against a second edit before building the control.
+Review [Phase 3](PROPOSED_CHANGES.md#roadmap-for-review) with the owner. Start with optional filters for tonight that preserve queue order. Decide which session-length and device signals are reliable before adding suggestions.
 
 ## Current Work Mode
 
-The requested Home, queue and Steam refresh changes are implemented. Before the next change, check the next scheduled Steam result in `sync_runs` for a successful library run and compare its timing with the previous one. Keep this read-only. A manual sync inside the configured interval may make a scheduled run unnecessary. Further product changes remain proposals until selected.
+Phases 1 and 2 are implemented. The most recent production sync observed was December 25 at 09:30 UTC, before the next scheduled check. When due, verify the next successful library run in `sync_runs` read-only. A manual sync inside the configured interval may make a scheduled run unnecessary. Phase 3 is queued for review.
 
 ## Boundaries
 

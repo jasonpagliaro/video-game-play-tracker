@@ -258,14 +258,16 @@ export function GameTable({
                 sourceIndex={row.index}
                 onSaved={handleSaved}
               />
-              <RotationToggle
+              {row.original.coopRotation ? (
+                <Link className="inline-flex h-8 items-center text-sm text-primary hover:underline" href="/#coop">Co-op</Link>
+              ) : <RotationToggle
                 key={`${row.original.id}-rotation-${row.original.currentRotation}`}
                 game={row.original}
                 activeFull={activeFull}
                 sourceIndex={row.index}
                 onResolutionNeeded={setResolutionIntent}
                 onSaved={handleSaved}
-              />
+              />}
             </div>
           </div>
         ),
@@ -645,7 +647,7 @@ function GameStatusAutoSelect({
     }
     if (
       value === "in_progress" &&
-      !game.currentRotation &&
+      !game.currentRotation && !game.coopRotation &&
       settings.inProgressAddsToRotationWhenSpace &&
       activeFull
     ) {
@@ -675,6 +677,7 @@ function GameStatusAutoSelect({
 }
 
 function QueueStatusControl({ game, position }: { game: GameSummary; position: number | null }) {
+  if (game.coopRotation) return <span className="text-muted-foreground">Playing in co-op</span>;
   if (game.queueRank == null) {
     const eligible = canAddToQueue(game);
     return (
@@ -948,7 +951,7 @@ function canAddToQueue(game: GameSummary) {
 }
 
 function canForceNextInQueue(game: GameSummary) {
-  return !game.currentRotation;
+  return !game.currentRotation && !game.coopRotation;
 }
 
 function hasForceNextQueueGate(game: GameSummary) {

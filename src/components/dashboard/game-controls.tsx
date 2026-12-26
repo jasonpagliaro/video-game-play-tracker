@@ -2,7 +2,7 @@ import Link from "next/link";
 import {
   ArrowDown, ArrowUp, ArrowUpDown, ArrowUpToLine, ArrowDownToLine, Archive, Bookmark,
   CheckCheck, Clock3, Ellipsis, ExternalLink, Info, ListMinus, ListPlus, Lock, Monitor,
-  Pause, Play, RotateCcw, SkipForward, Trophy,
+  Pause, Play, RotateCcw, SkipForward, Trophy, Users, NotebookPen, Check,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -10,14 +10,16 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { PlayGame } from "@/lib/backlog/play-library";
+import type { BoardBatch } from "@/lib/backlog/board-batch";
 import type { QueueCommand } from "@/lib/backlog/queue";
 import { getSteamStoreUrl } from "@/lib/steam/assets";
 
-type PlayCommand = "play" | "pause" | "snooze" | "skip" | "unskip" | "park" | "return" | "finish" | "done_for_now";
+type PlayCommand = "play" | "pause" | "snooze" | "skip" | "unskip" | "park" | "return" | "finish" | "done_for_now"
+  | "play_coop" | "leave_coop" | "reviewed";
 
 export type GameDialog =
-  | { kind: "pick"; outgoing?: PlayGame }
-  | { kind: "replace" | "move" | "note" | "finish" | "done_for_now"; game: PlayGame };
+  | { kind: "pick"; outgoing?: PlayGame; coop?: boolean }
+  | { kind: "replace" | "move" | "note" | "resume" | "finish" | "done_for_now"; game: PlayGame };
 
 export type Controls = {
   busy: boolean;
@@ -26,6 +28,7 @@ export type Controls = {
   first?: string;
   last?: string;
   show: (dialog: GameDialog) => void;
+  bulk: (games: PlayGame[], command: BoardBatch["command"], days?: number) => void;
   run: (game: PlayGame, command: QueueCommand | PlayCommand | "installed", options?: {
     days?: number;
     replacementGameId?: string;
@@ -39,7 +42,7 @@ export function MoreActions({ game, controls }: Props) {
   const { busy, run, show, first, last } = controls;
   const store = getSteamStoreUrl(game.steamAppId);
   const queued = game.queuePosition != null;
-  const active = game.currentRotation;
+  const active = game.currentRotation || game.coopRotation;
   const later = game.parked || game.snoozed;
   return (
     <DropdownMenu>
@@ -51,12 +54,25 @@ export function MoreActions({ game, controls }: Props) {
       <DropdownMenuContent align="end" className="w-56 [&_[role=menuitem]]:min-h-9">
         {active && (
           <>
+            <DropdownMenuItem onSelect={() => show({ kind: "resume", game })}><NotebookPen />Where I left off</DropdownMenuItem>
+            {game.coopRotation && (
+              <>
+                <DropdownMenuItem onSelect={() => controls.full ? show({ kind: "replace", game }) : run(game, "play")}>
+                  <Play />Move to solo
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => run(game, "leave_coop")}><Users />Remove from co-op</DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuItem onSelect={() => run(game, "pause")}><Pause />Pause and queue first</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => show({ kind: "finish", game })}><Trophy />Mark completed</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => show({ kind: "done_for_now", game })}><CheckCheck />Done for now</DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
         )}
+        {(game.playable || game.currentRotation) && (
+          <DropdownMenuItem onSelect={() => run(game, "play_coop")}><Users />{active ? "Move to co-op" : "Play in co-op"}</DropdownMenuItem>
+        )}
+        {!active && <DropdownMenuItem onSelect={() => show({ kind: "resume", game })}><NotebookPen />Where I left off</DropdownMenuItem>}
         {queued && !game.queueLocked && (
           <>
             <DropdownMenuItem disabled={first === game.id} onSelect={() => run(game, "move_to_top")}><ArrowUpToLine />Move to top</DropdownMenuItem>
@@ -87,11 +103,24 @@ export function MoreActions({ game, controls }: Props) {
   );
 }
 
-export function RowActions({ game, controls }: Props) {
+export function RowActions({ game, controls, inbox = false }: Props & { inbox?: boolean }) {
   const { full, run, busy, skipDays, show, first, last } = controls;
   const queued = game.queuePosition != null;
   const later = game.parked || game.snoozed;
   const resume = game.status === "in_progress" || game.playtimeMinutes > 0;
+  if (inbox) return (
+    <div className="flex flex-wrap items-center gap-1 max-[400px]:[&_button]:px-1.5 max-[375px]:gap-0">
+      <Button variant="ghost" disabled={busy} title={queued ? "Keep in queue" : game.parked ? "Keep parked" : "Keep in library"} onClick={() => run(game, "reviewed")}>
+        <Check className="max-[375px]:hidden" />{game.activityPending ? "Dismiss" : game.parked ? "Keep parked" : "Keep"}
+      </Button>
+      {!game.parked && <Button variant="ghost" disabled={busy} onClick={() => run(game, "park")}>Later</Button>}
+      {!queued && <Button variant="secondary" disabled={busy} onClick={() => run(game, game.parked ? "return" : "add_to_queue")}>Queue</Button>}
+      <Button variant="outline" disabled={busy} onClick={() => full ? show({ kind: "replace", game }) : run(game, "play")}>
+        {full ? "Swap in" : "Play"}
+      </Button>
+      <MoreActions game={game} controls={controls} />
+    </div>
+  );
   return (
     <div className="flex items-center gap-1 sm:gap-2 max-[375px]:gap-0 max-[375px]:[&_button]:px-1.5">
       {queued && (game.queueLocked ? (
@@ -141,7 +170,7 @@ export function RowActions({ game, controls }: Props) {
           <Play className="size-3.5" />{full ? "Swap in" : resume ? "Resume" : "Start"}
         </Button>
       )}
-      {game.currentRotation && (
+      {(game.currentRotation || game.coopRotation) && (
         <Button variant="outline" disabled={busy} className="h-9" onClick={() => run(game, "pause")}><Pause />Pause</Button>
       )}
       <MoreActions game={game} controls={controls} />

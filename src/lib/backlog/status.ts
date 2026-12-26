@@ -10,13 +10,13 @@ export const DONE_FOR_NOW_CANDIDATE_MINUTES = 120;
 export function isDoneForNowCandidate(
   game: Pick<
     Game,
-    "completionType" | "currentRotation" | "playtimeMinutes" | "queueRank" | "status" | "syncState"
+    "completionType" | "currentRotation" | "coopRotation" | "playtimeMinutes" | "queueRank" | "status" | "syncState"
   >,
 ) {
   return (
     isOpenEndedCompletionType(game.completionType) &&
     game.playtimeMinutes >= DONE_FOR_NOW_CANDIDATE_MINUTES &&
-    !game.currentRotation &&
+    !game.currentRotation && !game.coopRotation &&
     game.queueRank == null &&
     game.syncState !== "ignored" &&
     game.status !== "completed" &&
@@ -36,6 +36,7 @@ export type StatusTransitionInput = {
     | "status"
     | "installed"
     | "currentRotation"
+    | "coopRotation"
     | "dateStarted"
     | "dateCompleted"
     | "dateDnf"
@@ -53,6 +54,7 @@ export type TransitionPatch = {
   status: GameStatus;
   installed?: boolean;
   currentRotation?: boolean;
+  coopRotation?: boolean;
   queueRank?: number | null;
   queueLocked?: boolean;
   dateStarted?: Date;
@@ -74,6 +76,9 @@ export function transitionGameStatus(input: StatusTransitionInput): TransitionPa
     parkedForLater: false,
     reassessAfter: null,
   };
+  if (input.game.coopRotation && input.newStatus !== "in_progress" && input.newStatus !== "installed") {
+    patch.coopRotation = false;
+  }
 
   if (input.newStatus === "completed" || input.newStatus === "done_for_now") {
     patch.dateCompleted = input.game.dateCompleted ?? now;
@@ -121,7 +126,7 @@ export function transitionGameStatus(input: StatusTransitionInput): TransitionPa
     patch.dateStarted = input.game.dateStarted ?? now;
     clearRotationPlanning(patch);
     if (input.settings.inProgressSetsInstalledTrue) patch.installed = true;
-    if (!input.game.currentRotation && input.settings.inProgressAddsToRotationWhenSpace) {
+    if (!input.game.currentRotation && !input.game.coopRotation && input.settings.inProgressAddsToRotationWhenSpace) {
       if (input.activeCount < input.settings.maxActiveRotationCount) {
         patch.currentRotation = true;
         patch.queueRank = null;

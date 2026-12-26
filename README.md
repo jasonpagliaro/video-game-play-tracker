@@ -29,7 +29,7 @@ Use `npm install` only when intentionally changing dependencies. If the local in
    - `APP_ALLOWED_EMAILS`
    - `STEAM_API_KEY`
    - `CRON_SECRET`
-4. Apply the initial SQL migration in `src/db/migrations/0000_initial.sql` through Supabase SQL editor or `npm run db:migrate`.
+4. Apply the SQL files in `src/db/migrations` in numeric order through Supabase SQL editor. An existing database through 0004 needs `0005_play_board.sql` before deploying this version.
 5. Run the app:
 
 ```bash
@@ -78,6 +78,14 @@ Home shows Now playing and the first games in Up next. Press `/` to search the w
 In Up next on Home or Queue, drag the six-dot grip onto another unlocked row. The preview shows the new position. Hold near the screen edge to scroll, or press Escape to cancel. Click or tap the grip to enter any position. Use the arrow buttons or focus the grip and press Up or Down to move one available spot. Locked and deferred games stay in place.
 
 The other actions include top, bottom, notes and parking. Skip offers 1, 7 or 30 days plus the configured skip duration. Timed deferrals return automatically when due. Open Later to bring a game back early or revisit parked games. Recently added covers 30 days.
+
+On Home, drag a queued game onto a playing card to swap, or onto Add game to start it in a free slot. Drag a playing card to a queue position to pause it there. Use Select for group moves, deferrals, parking and returns from Later. A group can contain up to 100 unlocked games. Press `?` for shortcuts, `J` and `K` to move between rows and `X` to select.
+
+Use **Undo** within 15 seconds of a board change. Only the latest saved change is reversible. The tracker checks the affected fields before restoring them. General notes, resume notes and Steam progress stay intact.
+
+Use **Add co-op** or the two-person button to maintain a separate co-op rotation. The solo cap still applies to solo games. Each game can be in one rotation at a time. Use **Where I left off** in a game's menu to save a short reminder for the next session.
+
+**Inbox** appears when there are games to review. It combines new Steam imports and recent play outside both rotations. The regular Steam sync compares consecutive observations from the same account. A new session timestamp or a recent increase of at least ten minutes can trigger a suggestion. It never starts a game for you. Keep or Dismiss clears the suggestion, and the other actions let you play, queue or park the game. Existing libraries start reviewed.
 
 ## Routes
 

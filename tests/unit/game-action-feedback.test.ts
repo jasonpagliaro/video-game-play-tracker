@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const repositoryMocks = vi.hoisted(() => ({
   addQueuedGameToRotation: vi.fn(),
   applyQueueCommand: vi.fn(),
+  applyBoardBatch: vi.fn(),
   applyRotationCommand: vi.fn(),
   bulkUpdateGames: vi.fn(),
   fillRotationFromQueue: vi.fn(),
@@ -39,6 +40,7 @@ vi.mock("@/lib/db/repository", () => repositoryMocks);
 import { revalidatePath } from "next/cache";
 import {
   autoSaveGameFieldAction,
+  boardBatchAction,
   queueCommandFeedbackAction,
   rotationCommandFeedbackAction,
   returnParkedGameToQueueFeedbackAction,
@@ -93,6 +95,27 @@ describe("game action feedback", () => {
       status: "success",
       message: "Moved to Up next.",
     });
+  });
+
+  it("makes a successful move reversible and rejects malformed bulk commands", async () => {
+    repositoryMocks.applyQueueCommand.mockResolvedValueOnce("token");
+    await queueCommandFeedbackAction(formData({ gameId: "game-1", command: "promote" }));
+    expect(parseActionFeedback(cookieMocks.set.mock.calls[0][1])).toMatchObject({ status: "success", undoToken: "token" });
+    await boardBatchAction({ command: "park", selected: [] });
+    expect(repositoryMocks.applyBoardBatch).not.toHaveBeenCalled();
+    expect(parseActionFeedback(cookieMocks.set.mock.calls[1][1])?.status).toBe("error");
+  });
+
+  it("checks the source and destination when dragging a solo card to the queue", async () => {
+    await rotationCommandFeedbackAction(formData({
+      gameId: "current", command: "pause", targetGameId: "next", expectedActive: "true",
+      expectedCoop: "false", expectedTargetRank: "2000", expectedSkipUntil: "",
+    }));
+    expect(repositoryMocks.applyRotationCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "user-1" }),
+      expect.objectContaining({ command: "pause", targetGameId: "next", expectedActive: true, expectedCoop: false,
+        expectedTargetRank: 2000, expectedSkipUntil: null }),
+    );
   });
 
   it("returns queue action errors for user-visible feedback", async () => {

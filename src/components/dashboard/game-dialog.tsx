@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { searchDashboardGames } from "@/lib/backlog/dashboard-search";
 import type { PlayGame, getPlayLists } from "@/lib/backlog/play-library";
-import { autoSaveGameFieldAction } from "@/server/actions/game-actions";
+import { autoSaveGameFieldAction, saveResumeNoteAction } from "@/server/actions/game-actions";
 import { GameIdentityBanner } from "./game-identity-banner";
 import type { Controls, GameDialog } from "./game-controls";
 
@@ -25,7 +25,7 @@ export function ActionDialog({ dialog, close, controls, items, lists }: {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [position, setPosition] = useState(dialog.kind === "move" ? String(dialog.game.queuePosition) : "");
-  const [note, setNote] = useState(dialog.kind === "note" ? dialog.game.note ?? "" : "");
+  const [note, setNote] = useState(dialog.kind === "resume" ? dialog.game.resumeNote ?? "" : dialog.kind === "note" ? dialog.game.note ?? "" : "");
   let title: string;
   let description: string;
   let content: React.ReactNode;
@@ -33,11 +33,14 @@ export function ActionDialog({ dialog, close, controls, items, lists }: {
   if (dialog.kind === "pick" || dialog.kind === "replace") {
     const incoming = dialog.kind === "replace" ? dialog.game : undefined;
     const outgoing = dialog.kind === "pick" ? dialog.outgoing : undefined;
+    const coop = dialog.kind === "pick" && dialog.coop;
+    const eligible = items.filter((g) => g.playable || (coop && g.currentRotation));
     const candidates = incoming ? lists.active : filter.trim()
-      ? searchDashboardGames(items.filter((g) => g.playable), filter, { limit: 25 })
+      ? searchDashboardGames(eligible, filter, { limit: 25 })
+      : coop ? [...lists.active, ...lists.queue, ...eligible.filter((g) => !g.currentRotation && g.queuePosition == null)].slice(0, 12)
       : lists.queue.length ? lists.queue.slice(0, 8) : items.filter((g) => g.playable && !g.later).slice(0, 8);
-    title = incoming ? "Swap in " + incoming.title : outgoing ? "Swap out " + outgoing.title : "Add to Now playing";
-    description = incoming
+    title = coop ? "Add to co-op" : incoming ? "Swap in " + incoming.title : outgoing ? "Swap out " + outgoing.title : "Add to Now playing";
+    description = coop ? "Move a game here from solo or your library. Co-op games have their own list and use no solo slots." : incoming
       ? `Choose a game to send to ${incoming.queuePosition ? "position #" + incoming.queuePosition : "the first available queue spot"}. Its notes and play history stay with it.`
       : outgoing ? "Pick a replacement. Your current game takes its queue spot, or takes the first available spot if the replacement isn’t in Up next. Notes and play history stay with it."
       : "Choose a game from your queue or search the whole library.";
@@ -49,7 +52,7 @@ export function ActionDialog({ dialog, close, controls, items, lists }: {
         )}
         <div className="min-h-0 overflow-y-auto">
           {candidates.map((game) => (
-            <button type="button" key={game.id} disabled={busy} onClick={() => run(incoming ?? game, "play",
+            <button type="button" key={game.id} disabled={busy} onClick={() => run(incoming ?? game, coop ? "play_coop" : "play",
               { replacementGameId: incoming ? game.id : outgoing?.id })}
               className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-accent focus-visible:bg-accent">
               <GameIdentityBanner title={game.title} steamAppId={game.steamAppId} className="w-16 rounded-md" />
@@ -84,15 +87,19 @@ export function ActionDialog({ dialog, close, controls, items, lists }: {
         <Button type="submit" disabled={!valid || busy}>Move game</Button>
       </form>
     );
-  } else if (dialog.kind === "note") {
+  } else if (dialog.kind === "note" || dialog.kind === "resume") {
     const game = dialog.game;
+    const resume = dialog.kind === "resume";
     title = game.title;
-    description = "Leave yourself a note for next time. This also updates the notes on the game page.";
+    description = resume ? "Where I left off. This appears on the game card when you come back. Your general notes stay separate."
+      : "Leave yourself a note for next time. This also updates the notes on the game page.";
     content = (
       <form className="grid gap-3" action={async (form) => {
         setSaving(true);
         try {
-          const result = await autoSaveGameFieldAction({ gameId: game.id, field: "notes", value: String(form.get("notes")) });
+          const result = resume
+            ? await saveResumeNoteAction({ gameId: game.id, note, previous: game.resumeNote })
+            : await autoSaveGameFieldAction({ gameId: game.id, field: "notes", value: String(form.get("notes")) });
           if (result.ok) close();
           else setError(result.message);
         } catch {
@@ -101,7 +108,9 @@ export function ActionDialog({ dialog, close, controls, items, lists }: {
           setSaving(false);
         }
       }}>
-        <Textarea name="notes" aria-label="Game notes" className="min-h-32" value={note} onChange={(e) => setNote(e.target.value)} />
+        <Textarea name="notes" aria-label={resume ? "Where I left off" : "Game notes"} maxLength={resume ? 500 : undefined}
+          placeholder={resume ? "Save slot, next goal, or who you played with" : undefined}
+          className="min-h-32" value={note} onChange={(e) => setNote(e.target.value)} />
         {error && <p className="text-destructive" role="alert">{error}</p>}
         <Button type="submit" disabled={saving}><Check />{saving ? "Saving…" : "Save note"}</Button>
       </form>

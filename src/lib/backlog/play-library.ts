@@ -24,6 +24,9 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
     const { id, title, steamAppId, status, currentRotation, backlogSlot, completionType, installed,
       queueLocked, queueRank, rotationSkipUntil, reassessAfter, dateAdded, lastPlayed, playtimeMinutes } = game;
     const parked = status === "parked";
+    const coopRotation = !!game.coopRotation;
+    const resumeNote = game.resumeNote ?? null;
+    const skipUntil = rotationSkipUntil?.getTime() ?? null;
     const snoozed = isRotationSkipActive(game, now) && isQueueEligible(game);
     const queuePosition = positions.get(id) ?? null;
     const recent = dateAdded && dateAdded.getTime() >= now.getTime() - 30 * DAY;
@@ -36,17 +39,21 @@ export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, no
       parked && reassessAfter ? reassessAfter <= now ? "Ready to revisit" : "Review " + shortDate(reassessAfter, now)
       : parked ? "Parked" : null;
 
+    const playable = (isQueueEligible(game) || parked) && game.syncState !== "ignored";
     return {
       id, title, steamAppId, status, currentRotation, backlogSlot, completionType, installed,
+      coopRotation, resumeNote, skipUntil,
+      inboxPending: !!game.inboxPending && playable && !snoozed,
+      activityPending: !!game.activityPending && playable && !parked && !snoozed,
       queuePosition, queueRank, queueLocked, parked, snoozed, later, played, playtimeMinutes, lastSession, category,
-      playable: (isQueueEligible(game) || parked) && game.syncState !== "ignored",
+      playable,
       canSkip: game.rotationSkipCount < settings.rotationSkipLimit,
       added: recent ? dateAdded.getTime() : null,
       addedLabel: recent ? "Added " + shortDate(dateAdded, now) : null,
       laterOrder: (parked ? reassessAfter : rotationSkipUntil)?.getTime() ?? Number.MAX_SAFE_INTEGER,
       lastPlayed: lastPlayed?.getTime() ?? 0,
       note: game.notes,
-      state: currentRotation ? "Now playing" : later ?? (queuePosition != null ? "#" + queuePosition : STATUS_LABELS[status]),
+      state: currentRotation ? "Now playing" : coopRotation ? "Co-op" : later ?? (queuePosition != null ? "#" + queuePosition : STATUS_LABELS[status]),
     };
   });
   return {
@@ -66,7 +73,10 @@ export function getPlayLists(items: PlayGame[]) {
   const movable = queue.filter((g) => !g.queueLocked);
   const later = items.filter((g) => g.later).sort((a, b) => a.laterOrder - b.laterOrder);
   const recent = items.filter((g) => g.added != null).sort((a, b) => b.added! - a.added!);
-  return { active, queue, movable, later, recent };
+  const coop = items.filter((g) => g.coopRotation).sort((a, b) => b.lastPlayed - a.lastPlayed);
+  const inbox = items.filter((g) => g.inboxPending || g.activityPending)
+    .sort((a, b) => Number(b.activityPending) - Number(a.activityPending) || (b.added ?? b.lastPlayed) - (a.added ?? a.lastPlayed));
+  return { active, coop, queue, movable, later, recent, inbox };
 }
 
 // Use the same ordering rules as the server, but keep the last confirmed

@@ -26,11 +26,9 @@ import {
 import {
   filterQueueEligibleCandidates,
   forceNextInQueue,
-  FORCED_NEXT_RANK,
   insertGamesWithCategoryBalance,
   isQueueEligible,
   queuePausedGame,
-  QUEUE_RULES,
   reorderQueueByCommand,
   rebalanceQueue as rebalanceQueueLogic,
   sortQueueByPreset,
@@ -63,10 +61,13 @@ import type {
 } from "@/lib/backlog/types";
 import { isDatabaseConfigured } from "@/lib/env";
 import { fetchSteamStoreMetadataForAppIds } from "@/lib/steam/client";
+import { hasFreshSteamActivity } from "@/lib/steam/activity";
 import type { SteamLibraryGame, SteamLibrarySyncData } from "@/lib/steam/library";
 import type { SteamStoreMetadata } from "@/lib/steam/metadata";
 import { getSteamSyncIntervalHours, isSteamRefreshDue, validateSteamSyncInterval } from "@/lib/steam/auto-refresh";
 import { type AppUser, withSystemDb, withUserDb } from "./client";
+import { recordBoardChange } from "./board-undo";
+import type { BoardBatch } from "@/lib/backlog/board-batch";
 
 type GameRow = typeof gamesTable.$inferSelect;
 type Tx = Parameters<Parameters<ReturnType<typeof import("./client").getDb>["transaction"]>[0]>[0];
@@ -254,7 +255,7 @@ export async function updateGameStatus(input: {
     }
     await tx
       .update(games)
-      .set({ ...patch, updatedAt: new Date() })
+      .set({ ...patch, inboxPending: false, activityPending: false, updatedAt: new Date() })
       .where(and(eq(games.userId, input.user.id), eq(games.id, input.gameId)));
     await tx.insert(statusHistory).values({
       userId: input.user.id,
@@ -281,7 +282,7 @@ export async function setInstalled(user: AppUser, gameId: string, installed: boo
     const status = !installed && game.status === "installed"
       ? nextStatus ?? (game.dateStarted || game.playtimeMinutes > 0 ? "in_progress" : "not_started")
       : game.status;
-    const patch = nextStatus === "parked" ? buildParkForLaterPatch(await getSettingsForUser(tx, user.id)) : {};
+    const patch = nextStatus === "parked" ? { ...buildParkForLaterPatch(await getSettingsForUser(tx, user.id)), coopRotation: false } : {};
     await tx
       .update(games)
       .set({ ...patch, installed, status, updatedAt: new Date() })
@@ -381,7 +382,7 @@ export async function bulkUpdateGames(input: {
         }
         await tx
           .update(games)
-          .set({ ...patch, updatedAt: new Date() })
+          .set({ ...patch, inboxPending: false, activityPending: false, updatedAt: new Date() })
           .where(and(eq(games.userId, input.user.id), eq(games.id, game.id)));
         await tx.insert(statusHistory).values({
           userId: input.user.id,
@@ -424,6 +425,8 @@ export async function bulkUpdateGames(input: {
         .set({
           status: "parked",
           currentRotation: false,
+          coopRotation: false,
+          inboxPending: false, activityPending: false,
           installed: false,
           queueRank: null,
           queueLocked: false,
@@ -439,6 +442,8 @@ export async function bulkUpdateGames(input: {
         .set({
           status: "wont_complete",
           currentRotation: false,
+          coopRotation: false,
+          inboxPending: false, activityPending: false,
           installed: false,
           queueRank: null,
           queueLocked: false,
@@ -459,7 +464,7 @@ export async function bulkUpdateGames(input: {
     if (input.action === "mark_ignored") {
       await tx
         .update(games)
-        .set({ syncState: "ignored", currentRotation: false, queueRank: null, queueLocked: false, updatedAt: new Date() })
+        .set({ syncState: "ignored", currentRotation: false, coopRotation: false, queueRank: null, queueLocked: false, updatedAt: new Date() })
         .where(and(eq(games.userId, input.user.id), inArray(games.id, gameIds)));
       return;
     }
@@ -486,6 +491,9 @@ export async function bulkUpdateGames(input: {
 
     if (input.action === "add_to_queue") {
       await insertImportedGamesIntoQueue(tx, input.user.id, gameIds);
+      await tx.update(games).set({ inboxPending: false, activityPending: false }).where(and(
+        eq(games.userId, input.user.id), inArray(games.id, gameIds), sql`${games.queueRank} is not null`,
+      ));
       return;
     }
 
@@ -586,7 +594,7 @@ export async function applyCsvImport(input: {
       const existing = await findExistingGame(tx, input.user.id, row.normalized);
       const status = statusForImportDecision(input.decision, row.normalized);
       if (existing) {
-        const [updated] = await tx
+        await tx
           .update(games)
           .set({
             title: row.normalized.title,
@@ -614,10 +622,8 @@ export async function applyCsvImport(input: {
             rawImportMetadata: row.normalized.rawImportMetadata,
             updatedAt: new Date(),
           })
-          .where(and(eq(games.userId, input.user.id), eq(games.id, existing.id)))
-          .returning();
+          .where(and(eq(games.userId, input.user.id), eq(games.id, existing.id)));
         updatedCount += 1;
-        if (updated) importedIds.push(updated.id);
       } else {
         const [created] = await tx
           .insert(games)
@@ -649,6 +655,7 @@ export async function applyCsvImport(input: {
             backlogSlot: row.normalized.backlogSlot,
             priorityScore: row.normalized.priorityScore,
             status,
+            inboxPending: input.decision === "review",
             syncState: "imported",
             rawImportMetadata: row.normalized.rawImportMetadata,
           })
@@ -746,6 +753,16 @@ export async function applySteamLibraryImport(input: {
     const steamAccount = await upsertSteamAccount(tx, input.user.id, input.library.account, now);
     const existing = await tx.select({
       steamAppId: games.steamAppId,
+      steamid64Owner: games.steamid64Owner,
+      syncState: games.syncState,
+      lastSeenInSyncAt: games.lastSeenInSyncAt,
+      lastPlayed: games.lastPlayed,
+      playtimeMinutes: games.playtimeMinutes,
+      status: games.status,
+      currentRotation: games.currentRotation,
+      coopRotation: games.coopRotation,
+      parkedForLater: games.parkedForLater,
+      rotationSkipUntil: games.rotationSkipUntil,
       tags: games.tags,
       genres: games.genres,
       steamReviewScore: games.steamReviewScore,
@@ -760,6 +777,12 @@ export async function applySteamLibraryImport(input: {
     const uniqueGames = new Map(input.library.games.map((game) => [game.steamAppId, game]));
     const rows = Array.from(uniqueGames.values(), (game) => {
       const saved = previous.get(game.steamAppId);
+      // A partial/older Steam response cannot lower the baseline and cause the
+      // next identical session to show up again after the player dismissed it.
+      const sameOwner = saved?.steamid64Owner === game.steamid64Owner;
+      const playtimeMinutes = sameOwner ? Math.max(saved.playtimeMinutes, game.playtimeMinutes) : game.playtimeMinutes;
+      const lastPlayed = sameOwner && saved.lastPlayed && (!game.lastPlayed || game.lastPlayed < saved.lastPlayed)
+        ? saved.lastPlayed : game.lastPlayed;
       const tags = game.tags ?? saved?.tags ?? null;
       const genres = game.genres ?? saved?.genres ?? null;
       const steamReviewScore = game.steamReviewScore ?? saved?.steamReviewScore ?? null;
@@ -769,13 +792,17 @@ export async function applySteamLibraryImport(input: {
         ...game,
         userId: input.user.id,
         normalizedTitle: normalizeTitle(game.title),
+        playtimeMinutes,
+        lastPlayed,
+        inboxPending: decision === "review" || !!input.refresh,
+        activityPending: hasFreshSteamActivity(saved, game, now),
         tags,
         genres,
         steamReviewScore,
         completionType,
         backlogSlot,
         priorityScore: calculatePriorityScore({
-          playtimeMinutes: game.playtimeMinutes,
+          playtimeMinutes,
           personalInterest: saved?.personalInterest,
           estimatedHours: saved?.estimatedHours,
           steamReviewScore,
@@ -801,6 +828,7 @@ export async function applySteamLibraryImport(input: {
           targetWhere: sql`steam_app_id is not null`,
           set: {
             title: sql`excluded.title`,
+            activityPending: sql`games.activity_pending or excluded.activity_pending`,
             normalizedTitle: sql`excluded.normalized_title`,
             steamid64Owner: sql`excluded.steamid64_owner`,
             playtimeMinutes: sql`excluded.playtime_minutes`,
@@ -1006,16 +1034,33 @@ type ExpectedGameState = {
   expectedRank?: number | null;
   expectedStatus?: GameStatus;
   expectedActive?: boolean;
+  expectedCoop?: boolean;
+  expectedSkipUntil?: number | null;
 };
 
 function checkGameState(game: GameRow, input: ExpectedGameState) {
   if (
     (input.expectedRank !== undefined && input.expectedRank !== game.queueRank) ||
     (input.expectedStatus !== undefined && input.expectedStatus !== game.status) ||
+    (input.expectedCoop !== undefined && input.expectedCoop !== game.coopRotation) ||
+    (input.expectedSkipUntil !== undefined && input.expectedSkipUntil !== (game.rotationSkipUntil?.getTime() ?? null)) ||
     (input.expectedActive !== undefined && input.expectedActive !== game.currentRotation)
   ) {
     throw new Error("This game changed elsewhere. Check its new position and try again.");
   }
+}
+
+async function withBoardChange(user: AppUser, work: (tx: Tx) => Promise<void>) {
+  return withUserDb(user, async (tx) => {
+    await lockRotation(tx, user.id);
+    return recordBoardChange(tx, user.id, () => work(tx));
+  });
+}
+
+async function reviewIfPending(tx: Tx, game: GameRow) {
+  if (!game.inboxPending && !game.activityPending) return;
+  await tx.update(games).set({ inboxPending: false, activityPending: false })
+    .where(and(eq(games.userId, game.userId), eq(games.id, game.id)));
 }
 
 export async function applyQueueCommand(
@@ -1028,14 +1073,14 @@ export async function applyQueueCommand(
     availableOnly?: boolean;
   },
 ) {
-  if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
-  return withUserDb(user, async (tx) => {
-    await lockRotation(tx, user.id);
+  return withBoardChange(user, async (tx) => {
     const target = await tx.query.games.findFirst({
       where: and(eq(games.userId, user.id), eq(games.id, input.gameId)),
     });
     if (!target) throw new Error("Game not found.");
     checkGameState(target, input);
+    if (target.coopRotation) throw new Error("Move this game out of co-op before queuing it.");
+    await reviewIfPending(tx, target);
 
     if (input.command === "remove_from_queue") {
       await tx
@@ -1156,7 +1201,7 @@ export async function fillRotationFromQueue(user: AppUser) {
     for (const candidate of candidates) {
       await tx
         .update(games)
-        .set({ ...buildAddToRotationPatch(), updatedAt: now })
+          .set({ ...buildAddToRotationPatch(), inboxPending: false, activityPending: false, updatedAt: now })
         .where(and(eq(games.userId, user.id), eq(games.id, candidate.id)));
     }
     return candidates.length;
@@ -1179,25 +1224,46 @@ export async function addQueuedGameToRotation(user: AppUser, gameId: string) {
     }
     await tx
       .update(games)
-      .set({ ...buildAddToRotationPatch(), updatedAt: new Date() })
+      .set({ ...buildAddToRotationPatch(), inboxPending: false, activityPending: false, updatedAt: new Date() })
       .where(and(eq(games.userId, user.id), eq(games.id, gameId)));
   });
 }
 
-export type RotationCommand = "play" | "pause" | "skip" | "snooze" | "unskip" | "park" | "return" | "finish" | "done_for_now";
+export type RotationCommand = "play" | "pause" | "skip" | "snooze" | "unskip" | "park" | "return" | "finish" | "done_for_now"
+  | "play_coop" | "leave_coop" | "reviewed";
 
 export async function applyRotationCommand(
   user: AppUser,
-  input: ExpectedGameState & { gameId: string; command: RotationCommand; replacementGameId?: string; days?: number },
+  input: ExpectedGameState & {
+    gameId: string; command: RotationCommand; replacementGameId?: string; days?: number;
+    targetGameId?: string; expectedTargetRank?: number;
+  },
 ) {
-  if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
-  return withUserDb(user, async (tx) => {
-    await lockRotation(tx, user.id);
+  return withBoardChange(user, async (tx) => {
     const where = and(eq(games.userId, user.id), eq(games.id, input.gameId));
     const target = await tx.query.games.findFirst({ where });
     if (!target) throw new Error("Game not found.");
     checkGameState(target, input);
     const { command } = input;
+    await reviewIfPending(tx, target);
+    if (command === "reviewed") return;
+    if (command === "leave_coop") {
+      if (!target.coopRotation) throw new Error("This game is no longer in co-op.");
+      await tx.update(games).set({ coopRotation: false, updatedAt: new Date() }).where(where);
+      return;
+    }
+    if (command === "play_coop") {
+      if (target.coopRotation || target.syncState === "ignored" ||
+          (target.status !== "parked" && !isQueueEligible({ ...target, currentRotation: false }))) {
+        throw new Error("This game is unavailable for co-op.");
+      }
+      await tx.update(games).set({
+        ...buildAddToRotationPatch(), currentRotation: false, coopRotation: true,
+        status: "in_progress", dateStarted: target.dateStarted ?? new Date(), updatedAt: new Date(),
+      }).where(where);
+      await insertStatusHistoryIfChanged(tx, user.id, target, "in_progress", "Added to co-op");
+      return;
+    }
     if (command === "play") {
       await activateGame(tx, target, input.replacementGameId, true);
       return;
@@ -1214,16 +1280,17 @@ export async function applyRotationCommand(
       await insertImportedGamesIntoQueue(tx, user.id, [target.id]);
       return;
     }
-    if (!isQueueEligible({ ...target, currentRotation: false })) {
+    if (!isQueueEligible({ ...target, currentRotation: false, coopRotation: false })) {
       throw new Error("This game is no longer available. Check its status and try again.");
     }
     if (command === "pause" || command === "snooze") {
-      if (!target.currentRotation && (command === "pause" || target.queueRank == null)) {
+      const playing = target.currentRotation || target.coopRotation;
+      if (!playing && (command === "pause" || target.queueRank == null)) {
         throw new Error("This game is no longer active or queued.");
       }
       const patch = command === "snooze" ? buildSnoozePatch(input.days ?? 0, now) : {};
-      await tx.update(games).set({ ...patch, currentRotation: false, updatedAt: now }).where(where);
-      if (target.currentRotation) await queueOutgoingGame(tx, target, null);
+      await tx.update(games).set({ ...patch, currentRotation: false, coopRotation: false, updatedAt: now }).where(where);
+      if (playing) await queueOutgoingGame(tx, target, null, input.targetGameId, input.expectedTargetRank);
       return;
     }
     if (command === "unskip") {
@@ -1244,6 +1311,7 @@ export async function applyRotationCommand(
     if (command === "park") {
       await tx.update(games).set({
         ...buildParkForLaterPatch(settings, now),
+        coopRotation: false,
         installed: settings.parkedSetsInstalledFalse ? false : target.installed,
         updatedAt: now,
       }).where(where);
@@ -1251,11 +1319,97 @@ export async function applyRotationCommand(
       return;
     }
     if (command !== "finish" && command !== "done_for_now") throw new Error("Invalid rotation command.");
-    if (!target.currentRotation) throw new Error("This game is no longer active.");
+    if (!target.currentRotation && !target.coopRotation) throw new Error("This game is no longer active.");
     const newStatus = command === "finish" ? "completed" : "done_for_now";
     const patch = transitionGameStatus({ game: target, newStatus, settings, activeCount: await getActiveCount(tx, user.id), now });
     await tx.update(games).set({ ...patch, updatedAt: now }).where(where);
     await insertStatusHistoryIfChanged(tx, user.id, target, newStatus, "Finished from the rotation");
+  });
+}
+
+export async function saveResumeNote(user: AppUser, gameId: string, note: string, previous: string | null) {
+  return withUserDb(user, async (tx) => {
+    const [saved] = await tx.update(games).set({ resumeNote: note.trim() || null, updatedAt: new Date() })
+      .where(and(eq(games.userId, user.id), eq(games.id, gameId), sql`${games.resumeNote} is not distinct from ${previous}`))
+      .returning({ id: games.id });
+    if (!saved) throw new Error("This note changed elsewhere. Refresh to see the latest version.");
+  });
+}
+
+export async function applyBoardBatch(user: AppUser, { command, selected, days }: BoardBatch) {
+  return withBoardChange(user, async (tx) => {
+    const ids = selected.map((item) => item.id);
+    const where = and(eq(games.userId, user.id), inArray(games.id, ids));
+    const rows = await tx.query.games.findMany({ where, columns: { rawImportMetadata: false, deckPlayabilityRaw: false } });
+    const byId = new Map(selected.map((item) => [item.id, item]));
+    const now = new Date();
+    const stale = new Error("A selected game changed elsewhere. Check your selection and try again.");
+    if (!ids.length || rows.length !== ids.length || ids.length > 100) throw stale;
+    for (const row of rows) {
+      const expected = byId.get(row.id);
+      if (!expected || row.currentRotation || row.coopRotation || row.queueLocked || row.syncState === "ignored" ||
+          row.status !== expected.status || row.queueRank !== expected.rank || row.queueLocked !== expected.locked ||
+          (row.rotationSkipUntil?.getTime() ?? null) !== expected.skipUntil) throw stale;
+      const queued = row.queueRank != null && isQueueEligible(row);
+      const later = row.status === "parked" || (queued && isRotationSkipActive(row, now));
+      if (command === "return" ? !later : !queued || (later && command !== "park")) throw stale;
+    }
+
+    const reviewed = { inboxPending: false, activityPending: false, updatedAt: now };
+    if (command === "move_to_top" || command === "move_to_bottom") {
+      const ordered = await tx.query.games.findMany({
+        where: and(eq(games.userId, user.id), sql`${games.queueRank} is not null`),
+        columns: { rawImportMetadata: false, deckPlayabilityRaw: false },
+        orderBy: [asc(games.queueRank)],
+      });
+      const slots = ordered.filter((game) => !game.queueLocked && isRotationFillCandidate(game, now));
+      const moved = slots.filter((game) => byId.has(game.id));
+      if (moved.length !== ids.length) throw stale;
+      const rest = slots.filter((game) => !byId.has(game.id));
+      const next = command === "move_to_top" ? [...moved, ...rest] : [...rest, ...moved];
+      await persistQueueRanks(tx, user.id, next.map((row, i) => ({ ...row, queueRank: slots[i].queueRank })),
+        new Map(slots.map((row) => [row.id, row.queueRank])));
+      if (rows.some((row) => row.inboxPending || row.activityPending)) await tx.update(games).set(reviewed).where(where);
+      return;
+    }
+    if (command === "snooze") {
+      await tx.update(games).set({ ...reviewed, ...buildSnoozePatch(days ?? 0, now) }).where(where);
+      return;
+    }
+    if (command === "park") {
+      const settings = await getSettingsForUser(tx, user.id);
+      await tx.update(games).set({
+        ...reviewed, ...buildParkForLaterPatch(settings, now),
+        installed: settings.parkedSetsInstalledFalse ? false : undefined,
+      }).where(where);
+      await tx.insert(statusHistory).values(rows.map((row) => ({
+        userId: user.id, gameId: row.id, previousStatus: row.status, newStatus: "parked" as const, notes: "Parked from queue",
+      })));
+      return;
+    }
+    if (command !== "return") throw new Error("Unknown group action.");
+    const parked = rows.filter((row) => row.status === "parked");
+    await tx.update(games).set({ ...reviewed, rotationSkipUntil: null }).where(where);
+    if (!parked.length) return;
+    const previous = await tx.selectDistinctOn([statusHistory.gameId], {
+      id: statusHistory.gameId, status: statusHistory.previousStatus,
+    }).from(statusHistory).where(and(eq(statusHistory.userId, user.id),
+      inArray(statusHistory.gameId, parked.map((row) => row.id)), eq(statusHistory.newStatus, "parked")))
+      .orderBy(statusHistory.gameId, desc(statusHistory.changedAt));
+    const prior = new Map(previous.map((row) => [row.id, row.status]));
+    const groups = new Map<GameStatus, string[]>();
+    for (const row of parked) {
+      const status = buildReturnFromParkedPatch(prior.get(row.id) ?? (row.dateStarted ? "in_progress" : "not_started"), row.installed).status!;
+      groups.set(status, [...(groups.get(status) ?? []), row.id]);
+    }
+    for (const [status, returning] of groups) {
+      await tx.update(games).set({ ...buildReturnFromParkedPatch(status, status === "installed"), status })
+        .where(and(eq(games.userId, user.id), inArray(games.id, returning)));
+      await tx.insert(statusHistory).values(returning.map((gameId) => ({
+        userId: user.id, gameId, previousStatus: "parked" as const, newStatus: status, notes: "Returned from Later",
+      })));
+    }
+    await insertImportedGamesIntoQueue(tx, user.id, parked.map((row) => row.id));
   });
 }
 
@@ -1317,7 +1471,7 @@ async function previousParkedStatus(tx: Tx, target: GameRow) {
 async function activateGame(tx: Tx, target: GameRow, replacementId: string | undefined, start: boolean) {
   const { userId } = target;
   if (target.currentRotation) throw new Error("This game is already active.");
-  if (target.syncState === "ignored" || (target.status !== "parked" && !isQueueEligible(target))) {
+  if (target.syncState === "ignored" || (target.status !== "parked" && !isQueueEligible({ ...target, coopRotation: false }))) {
     throw new Error("Change this game's status before adding it to the rotation.");
   }
   const settings = await getSettingsForUser(tx, userId);
@@ -1334,6 +1488,7 @@ async function activateGame(tx: Tx, target: GameRow, replacementId: string | und
     : target.status;
   await tx.update(games).set({
     ...buildAddToRotationPatch(),
+    coopRotation: false, inboxPending: false, activityPending: false,
     status,
     dateStarted: start ? target.dateStarted ?? now : undefined,
     updatedAt: now,
@@ -1342,13 +1497,13 @@ async function activateGame(tx: Tx, target: GameRow, replacementId: string | und
   await insertStatusHistoryIfChanged(tx, userId, target, status, "Added to current rotation");
 }
 
-async function queueOutgoingGame(tx: Tx, outgoing: GameRow, vacatedRank: number | null) {
+async function queueOutgoingGame(tx: Tx, outgoing: GameRow, vacatedRank: number | null, beforeId?: string, expectedRank?: number) {
   const { userId } = outgoing;
-  const paused = { ...mapQueueCandidate(outgoing), currentRotation: false, queueLocked: false };
+  const paused = { ...mapQueueCandidate(outgoing), currentRotation: false, coopRotation: false, queueLocked: false };
   if (!isQueueEligible(paused)) throw new Error("The outgoing game can no longer be queued.");
   if (vacatedRank != null) {
     await tx.update(games).set({
-      queueRank: vacatedRank === FORCED_NEXT_RANK ? QUEUE_RULES.rankStep : vacatedRank,
+      queueRank: vacatedRank,
       queueLocked: false,
       updatedAt: new Date(),
     }).where(and(eq(games.userId, userId), eq(games.id, outgoing.id)));
@@ -1358,7 +1513,11 @@ async function queueOutgoingGame(tx: Tx, outgoing: GameRow, vacatedRank: number 
     where: and(eq(games.userId, userId), sql`${games.queueRank} is not null`),
     orderBy: [asc(games.queueRank)],
   });
-  const queue = queuePausedGame(rows.map(mapQueueCandidate), paused);
+  if (beforeId && (expectedRank == null || rows.find((game) => game.id === beforeId)?.queueRank !== expectedRank)) {
+    throw new Error("The destination changed elsewhere. Check the queue and try again.");
+  }
+  const reserved = new Set(rows.filter((row) => isRotationSkipActive(row) || !isQueueEligible(row)).map((row) => row.id));
+  const queue = queuePausedGame(rows.map(mapQueueCandidate), paused, beforeId, reserved);
   await persistQueueRanks(tx, userId, queue, new Map(rows.map((row) => [row.id, row.queueRank])));
 }
 
@@ -1707,6 +1866,10 @@ function mapGame(row: GameRow): Game {
     status: row.status,
     installed: row.installed,
     currentRotation: row.currentRotation,
+    coopRotation: row.coopRotation,
+    inboxPending: row.inboxPending,
+    activityPending: row.activityPending,
+    resumeNote: row.resumeNote,
     dateAdded: row.dateAdded,
     dateStarted: row.dateStarted,
     dateCompleted: row.dateCompleted,
@@ -1734,6 +1897,10 @@ function mapGameSummary(game: Omit<GameRow, "rawImportMetadata" | "deckPlayabili
     status: game.status,
     installed: game.installed,
     currentRotation: game.currentRotation,
+    coopRotation: game.coopRotation,
+    inboxPending: game.inboxPending,
+    activityPending: game.activityPending,
+    resumeNote: game.resumeNote,
     backlogSlot: game.backlogSlot,
     completionType: game.completionType,
     priorityScore: game.priorityScore,
@@ -1812,6 +1979,7 @@ function mapQueueCandidate(row: GameRow): QueueCandidate {
     lastPlayed: row.lastPlayed,
     status: row.status,
     currentRotation: row.currentRotation,
+    coopRotation: row.coopRotation,
     syncState: row.syncState,
     dateAdded: row.dateAdded,
     parkedForLater: row.parkedForLater,

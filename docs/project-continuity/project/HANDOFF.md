@@ -8,6 +8,8 @@ Home and Queue share `PlayBoard` and `buildPlayLibrary`. Start and Resume change
 
 The daily refresh and signed-in Sync now endpoint use the same scheduler. The owner accepts lower frequency when a manual check is available. Preserve that option and avoid unnecessary background polling. Use the [roadmap](PROPOSED_CHANGES.md#roadmap-for-review) for the next review.
 
+Phases 1 and 2 use migration `0005_play_board.sql`. See [decision 0002](DECISIONS/0002-play-board.md) for separate co-op membership, review flags and conditional Undo. Use all five scripts under `tests/integration` against a disposable local Postgres database when changing these workflows. The next product proposal is Phase 3.
+
 The Project Continuity System MVP files, self-improvement policy, proposal queue, and local continuity validator are installed.
 
 Before changing the project, read `AGENTS.md`, the continuity YAML, purpose, status, next action, user-input gates, handoff notes, decisions, self-improvement policy, and proposal queue.

@@ -25,8 +25,11 @@ import {
 } from "@/lib/backlog/autosave";
 import { isQueueCommand, isQueueSortPreset } from "@/lib/backlog/queue";
 import { requireUser } from "@/lib/auth";
+import { boardBatch } from "@/lib/backlog/board-batch";
+import { undoBoardChange } from "@/lib/db/board-undo";
 import {
   addQueuedGameToRotation,
+  applyBoardBatch,
   applyQueueCommand,
   applyRotationCommand,
   bulkUpdateGames,
@@ -36,6 +39,7 @@ import {
   parkGameForLater,
   rebalanceUserQueue,
   returnParkedGameToQueue,
+  saveResumeNote,
   setCurrentRotation,
   setInstalled,
   skipRotationSuggestion,
@@ -79,9 +83,11 @@ function queueCommandFeedbackMessage(command: string) {
   return "Queue updated.";
 }
 
-async function setActionFeedback(status: "success" | "error", message: string) {
+async function setActionFeedback(status: "success" | "error", message: string, undoToken?: string | null) {
   const cookieStore = await cookies();
-  cookieStore.set(ACTION_FEEDBACK_COOKIE, serializeActionFeedback(createActionFeedback(status, message)), {
+  const feedback = createActionFeedback(status, message);
+  if (undoToken) feedback.undoToken = undoToken;
+  cookieStore.set(ACTION_FEEDBACK_COOKIE, serializeActionFeedback(feedback), {
     maxAge: 30,
     path: "/",
     sameSite: "lax",
@@ -207,6 +213,10 @@ export async function queueCommandAction(formData: FormData) {
 function expectedGameState(formData: FormData) {
   const rank = formData.get("expectedRank");
   const active = formData.get("expectedActive");
+  const coop = formData.get("expectedCoop");
+  const skip = formData.get("expectedSkipUntil");
+  if (coop != null && coop !== "true" && coop !== "false") throw new Error("Invalid co-op state.");
+  if (skip && !Number.isSafeInteger(Number(skip))) throw new Error("Invalid deferral date.");
   const status = formData.get("expectedStatus");
   if (rank && !Number.isSafeInteger(Number(rank))) throw new Error("Invalid queue position.");
   if (active != null && active !== "true" && active !== "false") throw new Error("Invalid rotation state.");
@@ -214,6 +224,8 @@ function expectedGameState(formData: FormData) {
   return {
     ...(rank != null && { expectedRank: rank === "" ? null : Number(rank) }),
     ...(active != null && { expectedActive: active === "true" }),
+    ...(coop != null && { expectedCoop: coop === "true" }),
+    ...(skip != null && { expectedSkipUntil: skip === "" ? null : Number(skip) }),
     ...(status != null && { expectedStatus: status }),
   };
 }
@@ -226,7 +238,7 @@ async function runQueueCommandAction(user: Awaited<ReturnType<typeof requireUser
   if (targetRank != null && (!Number.isSafeInteger(Number(targetRank)) || Number(targetRank) < 1)) {
     throw new Error("Invalid destination position.");
   }
-  await applyQueueCommand(user, {
+  const token = await applyQueueCommand(user, {
     gameId,
     command,
     targetGameId: String(formData.get("targetGameId") ?? "") || undefined,
@@ -235,9 +247,13 @@ async function runQueueCommandAction(user: Awaited<ReturnType<typeof requireUser
     ...expectedGameState(formData),
   });
   revalidateApp(gameId);
+  return command === "force_next_in_queue" ? null : token;
 }
 
 const rotationFeedback: Record<RotationCommand, string> = {
+  play_coop: "Added to co-op.",
+  leave_coop: "Removed from co-op.",
+  reviewed: "Removed from the inbox.",
   play: "Added to Now playing.",
   pause: "Paused and returned to the queue.",
   skip: "Skipped for now.",
@@ -260,14 +276,20 @@ export async function rotationCommandFeedbackAction(formData: FormData) {
     if (replacementGameId && command !== "play") throw new Error("Only Play can swap games.");
     const days = command === "snooze" ? Number(formData.get("days")) : undefined;
     if (days !== undefined && ![1, 7, 30].includes(days)) throw new Error("Choose 1, 7, or 30 days.");
-    await applyRotationCommand(user, {
+    const targetGameId = String(formData.get("targetGameId") ?? "").trim();
+    const expectedTargetRank = Number(formData.get("expectedTargetRank"));
+    if (targetGameId && (command !== "pause" || !Number.isSafeInteger(expectedTargetRank) || expectedTargetRank < 1)) {
+      throw new Error("Invalid pause destination.");
+    }
+    const token = await applyRotationCommand(user, {
       gameId, command, replacementGameId, days, ...expectedGameState(formData),
+      ...(targetGameId && { targetGameId, expectedTargetRank }),
     });
     revalidateApp(gameId);
     if (replacementGameId) revalidateGame(replacementGameId);
     const message = replacementGameId ? "Swapped games. Previous game returned to the queue."
       : days ? `Deferred for ${days} ${days === 1 ? "day" : "days"}.` : rotationFeedback[command];
-    await setActionFeedback("success", message);
+    await setActionFeedback("success", message, token);
   } catch (error) {
     await setActionFeedback("error", errorMessage(error));
   }
@@ -276,10 +298,51 @@ export async function rotationCommandFeedbackAction(formData: FormData) {
 export async function queueCommandFeedbackAction(formData: FormData) {
   const user = await requireUser();
   try {
-    await runQueueCommandAction(user, formData);
-    await setActionFeedback("success", queueCommandFeedbackMessage(String(formData.get("command"))));
+    const token = await runQueueCommandAction(user, formData);
+    await setActionFeedback("success", queueCommandFeedbackMessage(String(formData.get("command"))), token);
   } catch (error) {
     await setActionFeedback("error", errorMessage(error));
+  }
+}
+
+export async function boardBatchAction(input: unknown) {
+  const user = await requireUser();
+  try {
+    const parsed = boardBatch.safeParse(input);
+    if (!parsed.success) throw new Error("Select up to 100 games and try again.");
+    const token = await applyBoardBatch(user, parsed.data);
+    revalidateApp();
+    const count = parsed.data.selected.length;
+    await setActionFeedback("success", `Updated ${count} ${count === 1 ? "game" : "games"}.`, token);
+  } catch (error) {
+    await setActionFeedback("error", errorMessage(error));
+  }
+}
+
+export async function undoBoardAction(token: string) {
+  const user = await requireUser();
+  try {
+    if (typeof token !== "string") throw new Error("Invalid undo request.");
+    await undoBoardChange(user, token);
+    revalidateApp();
+    revalidatePath("/games/[id]", "page");
+    await setActionFeedback("success", "Change undone.");
+  } catch (error) {
+    revalidateApp();
+    await setActionFeedback("error", errorMessage(error));
+  }
+}
+
+export async function saveResumeNoteAction(input: { gameId: string; note: string; previous: string | null }) {
+  const user = await requireUser();
+  try {
+    if (!input || typeof input.gameId !== "string" || typeof input.note !== "string" || input.note.length > 500 ||
+      (input.previous !== null && typeof input.previous !== "string")) throw new Error("Use up to 500 characters.");
+    await saveResumeNote(user, input.gameId, input.note, input.previous);
+    revalidateApp(input.gameId);
+    return { ok: true } as const;
+  } catch (error) {
+    return { ok: false, message: errorMessage(error) } as const;
   }
 }
 

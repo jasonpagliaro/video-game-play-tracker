@@ -26,4 +26,13 @@ describe("ActionFeedbackAnnouncer", () => {
 
     expect(html).toBe("");
   });
+
+  it("makes Undo reachable when the server provided a reversal", () => {
+    const html = renderToStaticMarkup(createElement(ActionFeedbackAnnouncer, {
+      feedback: { id: "reversible", status: "success", message: "Moved up.", undoToken: "opaque" },
+    }));
+    expect(html).toContain(">Undo</button>");
+    expect(html).not.toContain("action-feedback-dismiss");
+    expect(html).not.toContain("opaque");
+  });
 });

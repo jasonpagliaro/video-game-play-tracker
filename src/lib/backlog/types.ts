@@ -74,6 +74,10 @@ export type Game = {
   status: GameStatus;
   installed: boolean;
   currentRotation: boolean;
+  coopRotation?: boolean;
+  inboxPending?: boolean;
+  activityPending?: boolean;
+  resumeNote?: string | null;
   dateAdded: Date | null;
   dateStarted: Date | null;
   dateCompleted: Date | null;
@@ -100,6 +104,10 @@ export type GameSummary = Pick<
   | "status"
   | "installed"
   | "currentRotation"
+  | "coopRotation"
+  | "inboxPending"
+  | "activityPending"
+  | "resumeNote"
   | "backlogSlot"
   | "completionType"
   | "priorityScore"
@@ -209,6 +217,7 @@ export type QueueCandidate = Pick<
   lastPlayed?: Date | string | null;
   status?: GameStatus;
   currentRotation?: boolean;
+  coopRotation?: boolean;
   syncState?: SyncState;
   dateAdded?: Date | string | null;
   parkedForLater?: boolean;

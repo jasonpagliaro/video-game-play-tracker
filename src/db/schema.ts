@@ -138,6 +138,10 @@ export const games = pgTable(
     status: gameStatusEnum("status").notNull().default("not_started"),
     installed: boolean("installed").notNull().default(false),
     currentRotation: boolean("current_rotation").notNull().default(false),
+    coopRotation: boolean("coop_rotation").notNull().default(false),
+    resumeNote: text("resume_note"),
+    inboxPending: boolean("inbox_pending").notNull().default(false),
+    activityPending: boolean("activity_pending").notNull().default(false),
     dateAdded: timestamp("date_added", { withTimezone: true }).notNull().defaultNow(),
     dateStarted: timestamp("date_started", { withTimezone: true }),
     dateCompleted: timestamp("date_completed", { withTimezone: true }),
@@ -169,6 +173,7 @@ export const games = pgTable(
       .on(table.userId, table.queueRank)
       .where(sql`${table.queueRank} is not null`),
     check("games_playtime_nonnegative", sql`${table.playtimeMinutes} >= 0`),
+    check("games_one_rotation", sql`not ${table.coopRotation} or (not ${table.currentRotation} and ${table.queueRank} is null)`),
     check("games_rotation_skip_count_nonnegative", sql`${table.rotationSkipCount} >= 0`),
     check(
       "games_protondb_report_count_nonnegative",
@@ -180,6 +185,13 @@ export const games = pgTable(
     ),
   ],
 );
+
+export const boardUndo = pgTable("board_undo", {
+  userId: uuid("user_id").primaryKey().references(() => authUsers.id, { onDelete: "cascade" }),
+  token: uuid("token").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  changes: jsonb("changes").notNull(),
+}).enableRLS();
 
 export const steamAccounts = pgTable("steam_accounts", {
   id: uuid("id").primaryKey().defaultRandom(),
