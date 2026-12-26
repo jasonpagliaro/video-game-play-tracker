@@ -93,6 +93,10 @@ export function SettingsForm({ settings }: { settings: AppSettings }) {
             label="Automatically refresh saved Steam accounts"
             checked={settings.steamAutoSyncEnabled}
           />
+          <p className="text-sm text-muted-foreground">
+            The server checks once a day. Opening the dashboard runs a check if one is due.
+            Use Sync now for an immediate check. Auto-queue only applies to new games.
+          </p>
           <div className="grid gap-4 md:grid-cols-2">
             <NumberField
               name="steamSyncIntervalDays"

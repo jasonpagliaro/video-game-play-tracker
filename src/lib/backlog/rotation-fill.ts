@@ -132,7 +132,6 @@ export function buildRotationSkipPatch(
 export function buildAddToRotationPatch(): RotationGamePatch {
   return {
     currentRotation: true,
-    installed: true,
     queueRank: null,
     queueLocked: false,
     rotationSkipCount: 0,
@@ -149,7 +148,6 @@ export function buildParkForLaterPatch(
 ): RotationGamePatch {
   return {
     status: "parked",
-    installed: false,
     currentRotation: false,
     queueRank: null,
     queueLocked: false,
@@ -161,9 +159,10 @@ export function buildParkForLaterPatch(
   };
 }
 
-export function buildReturnFromParkedPatch(): RotationGamePatch {
+export function buildReturnFromParkedPatch(previousStatus?: GameStatus | null, installed = false): RotationGamePatch {
   return {
-    status: "not_started",
+    status: previousStatus === "in_progress" ? "in_progress"
+      : previousStatus === "installed" && installed ? "installed" : "not_started",
     currentRotation: false,
     queueLocked: false,
     rotationSkipCount: 0,
@@ -172,6 +171,12 @@ export function buildReturnFromParkedPatch(): RotationGamePatch {
     parkedForLater: false,
     reassessAfter: null,
   };
+}
+
+// A chosen snooze is independent of the automated suggestion skip budget.
+export function buildSnoozePatch(days: number, now: Date = new Date()): RotationGamePatch {
+  if (![1, 7, 30].includes(days)) throw new Error("Choose 1, 7, or 30 days.");
+  return { rotationSkipUntil: addDays(now, days) };
 }
 
 export function buildWontCompletePatch(): RotationGamePatch {

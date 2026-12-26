@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import {
-  Archive,
+  ChartNoAxesColumn,
   CheckCircle2,
   CircleSlash,
-  Gauge,
+  Gamepad2,
+  House,
   ListOrdered,
   Menu,
   PanelLeftClose,
@@ -38,14 +39,15 @@ const SIDEBAR_STATE_KEY = "steam-backlog-sidebar-collapsed";
 const SIDEBAR_STATE_EVENT = "steam-backlog-sidebar-state";
 
 const navItems = [
-  { href: "/", label: "Dashboard", icon: Gauge },
+  { href: "/", label: "Home", icon: House },
+  { href: "/queue", label: "Queue", icon: ListOrdered },
+  { href: "/backlog", label: "Library", icon: TableProperties },
   { href: "/rotation", label: "Rotation", icon: RotateCw },
-  { href: "/backlog", label: "Backlog", icon: TableProperties },
-  { href: "/queue", label: "Next Up", icon: ListOrdered },
+  { href: "/ongoing", label: "Ongoing & parked", icon: ParkingCircle },
   { href: "/completed", label: "Completed", icon: CheckCircle2 },
-  { href: "/dnf", label: "DNF / Won't", icon: CircleSlash },
-  { href: "/ongoing", label: "Ongoing", icon: ParkingCircle },
-  { href: "/import", label: "Import", icon: Upload },
+  { href: "/dnf", label: "Dropped", icon: CircleSlash },
+  { href: "/stats", label: "Stats", icon: ChartNoAxesColumn },
+  { href: "/import", label: "Import & sync", icon: Upload },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -74,11 +76,11 @@ export function AppShellClient({
         <aside
           className={cn(
             "hidden shrink-0 border-r border-border/70 bg-card/50 transition-[width] duration-200 lg:block",
-            collapsed ? "w-16" : "w-64",
+            collapsed ? "w-16" : "w-56",
           )}
         >
-          <div className="flex h-full flex-col">
-            <div className={cn("flex items-center gap-2 px-3 py-4", collapsed ? "justify-center" : "justify-between")}>
+          <div className="sticky top-0 flex h-dvh flex-col overflow-y-auto">
+            <div className={cn("flex items-center gap-2 px-4 py-7", collapsed ? "justify-center" : "justify-between")}>
               <Link
                 href="/"
                 className={cn(
@@ -87,13 +89,8 @@ export function AppShellClient({
                 )}
                 aria-label="Steam Backlog dashboard"
               >
-                <Archive className="h-5 w-5 shrink-0 text-primary" />
-                {!collapsed ? (
-                  <span className="min-w-0">
-                    <span className="block truncate">Steam Backlog</span>
-                    <span className="block truncate text-xs font-normal text-muted-foreground">Execution tracker</span>
-                  </span>
-                ) : null}
+                <Gamepad2 className="size-7 shrink-0 text-primary" />
+                {!collapsed && <span className="text-lg tracking-tight">Backlog</span>}
               </Link>
               {!collapsed ? (
                 <Button
@@ -127,7 +124,7 @@ export function AppShellClient({
                 </Tooltip>
               </div>
             ) : null}
-            <nav className={cn("grid gap-1 px-2", collapsed && "justify-items-center")}>
+            <nav className={cn("grid gap-1 px-3", collapsed && "justify-items-center")}>
               {navItems.map((item) => (
                 <SidebarNavItem
                   key={item.href}
@@ -180,7 +177,9 @@ function SidebarNavItem({
       asChild
       variant={active ? "secondary" : "ghost"}
       size={collapsed ? "icon" : "default"}
-      className={cn("w-full", collapsed ? "px-0" : "justify-start gap-2")}
+      className={cn("h-10 w-full", collapsed ? "px-0" : "justify-start gap-3 px-3",
+        active ? "bg-primary/10 text-primary hover:bg-primary/15" : "text-muted-foreground",
+        (item.href === "/ongoing" || item.href === "/stats") && "mt-5")}
     >
       <Link href={item.href} aria-current={active ? "page" : undefined}>
         <item.icon className="h-4 w-4" />
@@ -217,13 +216,13 @@ function MobileTopBar({
               <Menu className="h-4 w-4" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-72 gap-0 p-0" showCloseButton>
+          <SheetContent side="left" className="w-72 gap-0 overflow-y-auto p-0" showCloseButton>
             <SheetHeader className="border-b border-border/70">
               <SheetTitle className="flex items-center gap-2">
-                <Archive className="h-5 w-5 text-primary" />
+                <Gamepad2 className="h-5 w-5 text-primary" />
                 Steam Backlog
               </SheetTitle>
-              <SheetDescription>Execution tracker</SheetDescription>
+              <SheetDescription className="sr-only">Library navigation</SheetDescription>
             </SheetHeader>
             <nav className="grid gap-1 p-2">
               {navItems.map((item) => {
@@ -235,7 +234,7 @@ function MobileTopBar({
                       aria-current={active ? "page" : undefined}
                       className={cn(
                         buttonVariants({ variant: active ? "secondary" : "ghost" }),
-                        "justify-start gap-2",
+                        "h-10 justify-start gap-3",
                       )}
                     >
                       <item.icon className="h-4 w-4" />
@@ -258,10 +257,10 @@ function MobileTopBar({
           </SheetContent>
         </Sheet>
         <Link href="/" className="min-w-0 truncate font-semibold">
-          Steam Backlog
+          Backlog
         </Link>
         <Button asChild variant="outline" size="sm">
-          <Link href="/import">Import</Link>
+          <Link href={pathname === "/queue" ? "/" : "/queue"}>{pathname === "/queue" ? "Home" : "Queue"}</Link>
         </Button>
       </div>
     </div>

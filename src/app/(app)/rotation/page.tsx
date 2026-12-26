@@ -13,12 +13,12 @@ export default async function RotationPage() {
   return (
     <div className="grid gap-4 p-4 lg:p-6">
       <PageHeader
-        title="Current Rotation"
-        description={`Active games where current_rotation is true. Limit: ${settings.maxActiveRotationCount}.`}
+        title="Manage rotation"
+        description={`${active.length} of ${settings.maxActiveRotationCount} games active`}
       />
       <WarningPanel warnings={summarizeWarnings(games, settings).filter((warning) => warning.code.includes("rotation") || warning.code.includes("active"))} />
       <RotationFillPanel games={games} settings={settings} title="Add from Next Up" />
-      <GameTable games={active.length ? active : games} settings={settings} view="rotation" />
+      {active.length > 0 && <GameTable games={active} settings={settings} view="rotation" />}
     </div>
   );
 }

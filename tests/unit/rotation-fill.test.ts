@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildAddToRotationPatch,
   buildParkForLaterPatch,
   buildReturnFromParkedPatch,
   buildRotationSkipPatch,
+  buildSnoozePatch,
   getOpenRotationSlots,
   getRotationFillCandidates,
   isParkedReassessmentDue,
@@ -121,6 +123,18 @@ describe("rotation fill", () => {
     expect(patch.rotationSkipCount).toBe(3);
     expect(patch.rotationSkipUntil?.toISOString()).toBe("2026-09-19T12:00:00.000Z");
     expect(patch.queueRank).toBeUndefined();
+  });
+
+  it("snoozes until the chosen day without affecting queue rank or suggestion skip limits", () => {
+    expect(buildSnoozePatch(7, now)).toEqual({ rotationSkipUntil: new Date("2026-06-28T12:00:00Z") });
+    expect(() => buildSnoozePatch(0, now)).toThrow("Choose 1, 7, or 30 days.");
+  });
+
+  it("preserves installation on rotation entry and restores prior progress on a return", () => {
+    expect(buildAddToRotationPatch()).not.toHaveProperty("installed");
+    expect(buildReturnFromParkedPatch("in_progress").status).toBe("in_progress");
+    expect(buildReturnFromParkedPatch("installed", false).status).toBe("not_started");
+    expect(buildReturnFromParkedPatch("installed", true).status).toBe("installed");
   });
 
   it("forces a keep, park, or won't-complete decision after the skip limit", () => {

@@ -159,19 +159,12 @@ async function fetchProtonDbSummary(appId: number, requestTimeoutMs: number) {
 }
 
 async function fetchWithTimeout(url: URL, timeoutMs: number) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, {
-      cache: "no-store",
-      signal: controller.signal,
-      headers: {
-        "user-agent": "video-game-play-tracker/0.1 deck-playability",
-      },
-    });
-  } finally {
-    clearTimeout(timeout);
-  }
+  // The deadline also covers reading the body after the response headers arrive.
+  return fetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { "user-agent": "video-game-play-tracker/0.1 deck-playability" },
+  });
 }
 
 async function runWithConcurrency<T>(items: T[], concurrency: number, worker: (item: T) => Promise<void>) {

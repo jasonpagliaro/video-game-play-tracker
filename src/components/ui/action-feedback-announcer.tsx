@@ -30,9 +30,10 @@ export function ActionFeedbackAnnouncer({
 
   return (
     <div
+      key={feedback.id}
       role="status"
       aria-live="polite"
-      className={`fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium shadow-lg ${tone}`}
+      className={`pointer-events-none fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium shadow-lg ${tone}`}
       style={{ animation: "action-feedback-dismiss 5s ease-in forwards" }}
     >
       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />

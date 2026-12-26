@@ -1,0 +1,83 @@
+import { SLOT_LABELS, STATUS_LABELS } from "./constants";
+import { formatMinutes } from "./format";
+import { isQueueEligible } from "./queue";
+import { isRotationSkipActive } from "./rotation-fill";
+import type { AppSettings, GameSummary } from "./types";
+
+const DAY = 86_400_000;
+
+function shortDate(date: Date, now: Date) {
+  return date.toLocaleDateString("en-US", {
+    month: "short", day: "numeric", timeZone: "UTC",
+    year: date.getUTCFullYear() === now.getUTCFullYear() ? undefined : "numeric",
+  });
+}
+
+// Only send fields used for browsing or actions to the client. Keep raw imports,
+// detailed compatibility evidence and account identifiers on the server.
+export function buildPlayLibrary(games: GameSummary[], settings: AppSettings, now = new Date()) {
+  const available = games.filter((game) =>
+    game.queueRank != null && isQueueEligible(game) && !isRotationSkipActive(game, now),
+  ).sort((a, b) => a.queueRank! - b.queueRank!);
+  const positions = new Map(available.map((game, index) => [game.id, index + 1]));
+  const items = games.map((game) => {
+    const { id, title, steamAppId, status, currentRotation, backlogSlot, completionType, installed,
+      queueLocked, queueRank, rotationSkipUntil, reassessAfter, dateAdded, lastPlayed, playtimeMinutes } = game;
+    const parked = status === "parked";
+    const snoozed = isRotationSkipActive(game, now) && isQueueEligible(game);
+    const queuePosition = positions.get(id) ?? null;
+    const recent = dateAdded && dateAdded.getTime() >= now.getTime() - 30 * DAY;
+    const played = playtimeMinutes ? formatMinutes(playtimeMinutes) + " played" : "Unplayed";
+    const elapsed = lastPlayed ? Math.floor((now.getTime() - lastPlayed.getTime()) / DAY) : null;
+    const lastSession = elapsed == null ? null : elapsed <= 0 ? "Today" : elapsed === 1 ? "Yesterday"
+      : elapsed < 31 ? elapsed + " days ago" : shortDate(lastPlayed!, now);
+    const category = backlogSlot === "experimental" ? null : SLOT_LABELS[backlogSlot].split(" / ")[0];
+    const later = snoozed && rotationSkipUntil ? "Back " + shortDate(rotationSkipUntil, now) :
+      parked && reassessAfter ? reassessAfter <= now ? "Ready to revisit" : "Review " + shortDate(reassessAfter, now)
+      : parked ? "Parked" : null;
+
+    return {
+      id, title, steamAppId, status, currentRotation, backlogSlot, completionType, installed,
+      queuePosition, queueRank, queueLocked, parked, snoozed, later, played, playtimeMinutes, lastSession, category,
+      playable: (isQueueEligible(game) || parked) && game.syncState !== "ignored",
+      canSkip: game.rotationSkipCount < settings.rotationSkipLimit,
+      added: recent ? dateAdded.getTime() : null,
+      addedLabel: recent ? "Added " + shortDate(dateAdded, now) : null,
+      laterOrder: (parked ? reassessAfter : rotationSkipUntil)?.getTime() ?? Number.MAX_SAFE_INTEGER,
+      lastPlayed: lastPlayed?.getTime() ?? 0,
+      note: game.notes,
+      state: currentRotation ? "Now playing" : later ?? (queuePosition != null ? "#" + queuePosition : STATUS_LABELS[status]),
+    };
+  });
+  return {
+    items,
+    cap: settings.maxActiveRotationCount,
+    skipDays: settings.rotationSkipCooldownDays,
+    windowSize: Math.max(1, settings.queueSlidingWindowSize),
+  };
+}
+
+export type PlayLibrary = ReturnType<typeof buildPlayLibrary>;
+export type PlayGame = PlayLibrary["items"][number];
+
+export function getPlayLists(items: PlayGame[]) {
+  const active = items.filter((g) => g.currentRotation).sort((a, b) => b.lastPlayed - a.lastPlayed);
+  const queue = items.filter((g) => g.queuePosition != null).sort((a, b) => a.queuePosition! - b.queuePosition!);
+  const movable = queue.filter((g) => !g.queueLocked);
+  const later = items.filter((g) => g.later).sort((a, b) => a.laterOrder - b.laterOrder);
+  const recent = items.filter((g) => g.added != null).sort((a, b) => b.added! - a.added!);
+  return { active, queue, movable, later, recent };
+}
+
+// Keep the current page and row keys stable while the server confirms a move.
+export function previewMove(items: PlayGame[], move: { id: string; offset: -1 | 1 }) {
+  const { movable } = getPlayLists(items);
+  const index = movable.findIndex((g) => g.id === move.id);
+  const neighbor = movable[index + move.offset];
+  if (index < 0 || !neighbor) return items;
+  return items.map((game) => {
+    if (game.id === move.id) return { ...game, queuePosition: neighbor.queuePosition };
+    if (game.id === neighbor.id) return { ...game, queuePosition: movable[index].queuePosition };
+    return game;
+  });
+}

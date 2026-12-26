@@ -20,12 +20,20 @@ The continuity install is documentation and validation only. It does not change 
 
 ## Recently Completed
 
+### December 25, 2026
+
+- Home now shows the current games, an available queue, Later and the last 30 days of additions. Search includes games outside the queue. Notes are editable in place. Stats and bulk sorting have separate views.
+- Manual rank changes skip locked games and, in the compact list, deferred games. New Steam titles can append without rearranging existing picks. Swaps preserve notes, playtime, installation and start dates. Pause uses the first available queue spot. A timed deferral keeps a queued game's slot and supports early return. Parking uses the player's existing installation preference.
+- Production history before the change showed a one-day interval and successful checks every other day from December 17 through 25. The daily cron now compares whole hours, Home catches up when overdue and Sync now checks a saved Steam profile on demand. Optional enrichment is limited to eight titles per check. The next production cron result remains to be observed.
+- Validation included an isolated 614-game queue, concurrent swaps and stale requests, a 677-game Steam library plus a new title, and seeded desktop and mobile browser checks with simulated actions. No production records were edited for testing.
+
+### Earlier work
+
 - App requests that can increase rotation membership or change the cap now take a per-user Postgres transaction lock before checking capacity. An isolated database test overlapped two requests for the last slot and verified one addition, rejection of a stale swap, a valid swap and the limit-lowering guard.
 - Cards identify game-specific and rough category estimates and label the percentage as estimated time used. Open-ended games remain ongoing even when saved hours exist.
 - Brief playtime no longer assigns Short. Existing automatically inferred categories refresh through sync or reclassification. Fill considers the active mix and earlier picks, breaking ties by queue order and honoring locked positions and explicit Force Next selections.
 
-- Updated active dashboard Steam handoff actions so the Install and Launch buttons reflect the tracker's installed state.
-- Changed the dashboard Library metric to show active queue count over total library count and added a compact progress meter toward an empty queue.
+- Steam handoff actions reflect the tracker's installed state. The Library metric now lives on Stats.
 - Installed the Project Continuity System MVP file set.
 - Added the controlled self-improvement policy and `PROPOSED_CHANGES.md` queue.
 - Added a local continuity validator and package script.

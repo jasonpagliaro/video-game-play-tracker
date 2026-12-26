@@ -28,6 +28,7 @@ import { requireUser } from "@/lib/auth";
 import {
   addQueuedGameToRotation,
   applyQueueCommand,
+  applyRotationCommand,
   bulkUpdateGames,
   fillRotationFromQueue,
   getGameVisibilitySnapshot,
@@ -41,6 +42,7 @@ import {
   sortUserQueue,
   updateGameFields,
   updateGameStatus,
+  type RotationCommand,
 } from "@/lib/db/repository";
 
 function revalidateApp(gameId?: string) {
@@ -52,6 +54,7 @@ function revalidateApp(gameId?: string) {
   revalidatePath("/dnf");
   revalidatePath("/parking-lot");
   revalidatePath("/ongoing");
+  revalidatePath("/stats");
   if (gameId) revalidatePath(`/games/${gameId}`);
 }
 
@@ -60,7 +63,8 @@ function revalidateGame(gameId: string) {
 }
 
 function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Unable to save change.";
+  return error instanceof Error && !error.message.startsWith("Failed query:")
+    ? error.message : "Unable to save change. Try again.";
 }
 
 function queueCommandFeedbackMessage(command: string) {
@@ -110,16 +114,16 @@ export async function autoSaveGameFieldAction(
       });
     } else if (input.field === "backlogSlot") {
       if (!isBacklogSlot(String(input.value))) return { ok: false, message: "Invalid backlog slot." };
-      const { rebalanced } = await updateGameFields(user, input.gameId, { backlogSlot: input.value });
-      revalidateFullApp = rebalanced;
+      const { queueAffected } = await updateGameFields(user, input.gameId, { backlogSlot: input.value });
+      revalidateFullApp = queueAffected;
     } else if (input.field === "completionType") {
       if (!isCompletionType(String(input.value))) return { ok: false, message: "Invalid completion type." };
-      const { rebalanced } = await updateGameFields(user, input.gameId, { completionType: input.value });
-      revalidateFullApp = rebalanced;
+      const { queueAffected } = await updateGameFields(user, input.gameId, { completionType: input.value });
+      revalidateFullApp = queueAffected;
     } else if (input.field === "personalInterest") {
       if (!isPersonalInterest(String(input.value))) return { ok: false, message: "Invalid interest." };
-      const { rebalanced } = await updateGameFields(user, input.gameId, { personalInterest: input.value });
-      revalidateFullApp = rebalanced;
+      const { queueAffected } = await updateGameFields(user, input.gameId, { personalInterest: input.value });
+      revalidateFullApp = queueAffected;
     } else if (input.field === "notes") {
       await updateGameFields(user, input.gameId, { notes: input.value.trim() ? input.value : null });
     } else if (input.field === "dnfReason") {
@@ -200,6 +204,20 @@ export async function queueCommandAction(formData: FormData) {
   await runQueueCommandAction(user, formData);
 }
 
+function expectedGameState(formData: FormData) {
+  const rank = formData.get("expectedRank");
+  const active = formData.get("expectedActive");
+  const status = formData.get("expectedStatus");
+  if (rank && !Number.isSafeInteger(Number(rank))) throw new Error("Invalid queue position.");
+  if (active != null && active !== "true" && active !== "false") throw new Error("Invalid rotation state.");
+  if (status != null && (typeof status !== "string" || !isGameStatus(status))) throw new Error("Invalid status.");
+  return {
+    ...(rank != null && { expectedRank: rank === "" ? null : Number(rank) }),
+    ...(active != null && { expectedActive: active === "true" }),
+    ...(status != null && { expectedStatus: status }),
+  };
+}
+
 async function runQueueCommandAction(user: Awaited<ReturnType<typeof requireUser>>, formData: FormData) {
   const gameId = String(formData.get("gameId"));
   const command = String(formData.get("command"));
@@ -208,8 +226,46 @@ async function runQueueCommandAction(user: Awaited<ReturnType<typeof requireUser
     gameId,
     command,
     targetGameId: String(formData.get("targetGameId") ?? "") || undefined,
+    ...(formData.get("availableOnly") === "true" && { availableOnly: true }),
+    ...expectedGameState(formData),
   });
-  revalidateApp();
+  revalidateApp(gameId);
+}
+
+const rotationFeedback: Record<RotationCommand, string> = {
+  play: "Added to Now playing.",
+  pause: "Paused and returned to the queue.",
+  skip: "Skipped for now.",
+  snooze: "Game deferred.",
+  unskip: "Available again.",
+  park: "Parked for later.",
+  return: "Returned to the queue.",
+  finish: "Marked complete.",
+  done_for_now: "Marked done for now.",
+};
+
+export async function rotationCommandFeedbackAction(formData: FormData) {
+  const user = await requireUser();
+  try {
+    const gameId = String(formData.get("gameId") ?? "").trim();
+    const command = String(formData.get("command")) as RotationCommand;
+    const replacementGameId = String(formData.get("replacementGameId") ?? "").trim() || undefined;
+    if (!gameId) throw new Error("Choose a game.");
+    if (!Object.hasOwn(rotationFeedback, command)) throw new Error("Invalid rotation command.");
+    if (replacementGameId && command !== "play") throw new Error("Only Play can swap games.");
+    const days = command === "snooze" ? Number(formData.get("days")) : undefined;
+    if (days !== undefined && ![1, 7, 30].includes(days)) throw new Error("Choose 1, 7, or 30 days.");
+    await applyRotationCommand(user, {
+      gameId, command, replacementGameId, days, ...expectedGameState(formData),
+    });
+    revalidateApp(gameId);
+    if (replacementGameId) revalidateGame(replacementGameId);
+    const message = replacementGameId ? "Swapped games. Previous game returned to the queue."
+      : days ? `Deferred for ${days} ${days === 1 ? "day" : "days"}.` : rotationFeedback[command];
+    await setActionFeedback("success", message);
+  } catch (error) {
+    await setActionFeedback("error", errorMessage(error));
+  }
 }
 
 export async function queueCommandFeedbackAction(formData: FormData) {

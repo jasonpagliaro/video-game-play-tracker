@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseSteamIdentifier } from "@/lib/steam/identifier";
 import { buildSteamLibraryPreview, normalizeSteamOwnedGame } from "@/lib/steam/library";
-import { fetchSteamStoreMetadataForAppIds } from "@/lib/steam/client";
+import { fetchSteamLibraryPreview, fetchSteamStoreMetadataForAppIds, selectEnrichmentIds } from "@/lib/steam/client";
 import { normalizeSteamStoreAppMetadata } from "@/lib/steam/metadata";
 
 const steamid64 = "76561197960287930";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("Steam identifier parsing", () => {
@@ -241,6 +242,21 @@ describe("Steam library normalization", () => {
 });
 
 describe("Steam Store metadata", () => {
+  it("bounds optional lookups and prioritizes new titles even at the end of a large library", () => {
+    const oldIds = Array.from({ length: 5000 }, (_, i) => i + 1);
+    const ids = [...oldIds, 5001, 5001, 5002, -1, NaN];
+    expect(selectEnrichmentIds(ids, new Set(oldIds), 0)).toEqual([5001, 5002, 1, 2, 3, 4, 5, 6]);
+    expect(selectEnrichmentIds(ids, new Set(oldIds), 86_400_000)).toEqual([5001, 5002, 9, 10, 11, 12, 13, 14]);
+  });
+
+  it("rejects incomplete ownership responses before they can mark titles as missing", async () => {
+    vi.stubEnv("STEAM_API_KEY", "test");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      response: { game_count: 2, games: [{ appid: 1, name: "Only one" }] },
+    })));
+    await expect(fetchSteamLibraryPreview(steamid64)).rejects.toThrow(/incomplete library/);
+  });
+
   it("normalizes Store appdetails metadata", () => {
     expect(
       normalizeSteamStoreAppMetadata({

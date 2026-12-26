@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Steam Backlog Tracker",
-  description: "Personal Steam backlog execution tracker",
+  description: "Choose what to play next and keep your Steam library organized.",
 };
 
 export default function RootLayout({

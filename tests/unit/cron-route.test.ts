@@ -58,4 +58,12 @@ describe("Steam refresh cron route", () => {
     expect(response.status).toBe(401);
     expect(runScheduledSteamRefreshMock).not.toHaveBeenCalled();
   });
+
+  it("reports a failed refresh to the scheduler instead of a false HTTP success", async () => {
+    runScheduledSteamRefreshMock.mockResolvedValueOnce({ ok: false, failedCount: 1 });
+    const response = await GET(new Request("https://example.com/api/cron/steam-refresh", {
+      headers: { authorization: "Bearer test-secret" },
+    }));
+    expect(response.status).toBe(503);
+  });
 });

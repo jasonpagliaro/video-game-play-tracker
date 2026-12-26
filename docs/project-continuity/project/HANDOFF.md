@@ -4,9 +4,9 @@
 
 The Game Backlog Manager workspace tracks the existing GitHub repository. Resume at the [latest implementation results](STATUS.md#recently-completed) and [next action](NEXT.md). PURPOSE links to the original chat and screenshot.
 
-Active dashboard Steam handoff actions now reflect each game's installed flag: uninstalled games keep Install available while Launch is disabled, and installed games show Installed while Launch is available.
+Home and Queue share `PlayBoard` and `buildPlayLibrary`. Start and Resume change the rotation. Launch and Install hand off to Steam. The active game overflow menu contains notes, pause, deferred return and completion. Detailed metrics moved to `/stats` and the bulk queue editor is at `/queue?view=table`.
 
-The dashboard Library metric now renders active queue count over total library count, with a compact progress meter that fills as games are removed from the queue.
+The daily refresh and signed-in Sync now endpoint use the same scheduler. The owner accepts lower frequency when a manual check is available. Preserve that option and avoid unnecessary background polling. Use the [roadmap](PROPOSED_CHANGES.md#roadmap-for-review) for the next review.
 
 The Project Continuity System MVP files, self-improvement policy, proposal queue, and local continuity validator are installed.
 

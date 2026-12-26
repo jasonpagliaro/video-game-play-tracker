@@ -111,12 +111,14 @@ export function GameTable({
   settings,
   view = "all",
   showQueueControls = false,
+  rotationGames,
   visibilityScope,
 }: {
   games: GameSummary[];
   settings: AppSettings;
   view?: GameTableView;
   showQueueControls?: boolean;
+  rotationGames?: GameSummary[];
   visibilityScope?: GameVisibilityScope;
 }) {
   const router = useRouter();
@@ -128,7 +130,7 @@ export function GameTable({
   const [queueMoveIntent, setQueueMoveIntent] = useState<QueueMoveIntent>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [ghosts, setGhosts] = useState<GhostEntry[]>([]);
-  const activeGames = games.filter((game) => game.currentRotation);
+  const activeGames = rotationGames ?? games.filter((game) => game.currentRotation);
   const activeFull = activeGames.length >= settings.maxActiveRotationCount;
   const queuedGames = useMemo(
     () =>
@@ -362,7 +364,9 @@ export function GameTable({
     getSortedRowModel: getSortedRowModel(),
   });
 
-  const visibleRows = table.getRowModel().rows;
+  const [rowLimit, setRowLimit] = useState(40);
+  const matchingRows = table.getRowModel().rows;
+  const visibleRows = matchingRows.slice(0, rowLimit);
   const tableColSpan = columns.length + (view === "queue" ? 1 : 0);
   const ghostsForIndex = (index: number) =>
     ghosts.filter((ghost) => (index === visibleRows.length ? ghost.sourceIndex >= index : ghost.sourceIndex === index));
@@ -588,6 +592,11 @@ export function GameTable({
         </div>
       </div>
 
+      {matchingRows.length > rowLimit && (
+        <Button type="button" variant="outline" className="justify-self-center" onClick={() => setRowLimit(rowLimit + 40)}>
+          Show {Math.min(40, matchingRows.length - rowLimit)} more ({visibleRows.length} of {matchingRows.length})
+        </Button>
+      )}
       <StatusResolutionDialog
         intent={resolutionIntent}
         activeGames={activeGames}

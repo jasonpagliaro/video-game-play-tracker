@@ -1,9 +1,12 @@
 import {
   applySteamLibraryImport,
   getDueSteamAutoRefreshAccounts,
+  getKnownSteamAppIds,
   recordSteamAutoRefreshFailure,
+  SteamRefreshSuperseded,
   type DueSteamAutoRefreshAccount,
 } from "@/lib/db/repository";
+import type { AppUser } from "@/lib/db/client";
 import { isDatabaseConfigured, getSteamApiKey } from "@/lib/env";
 import { fetchSteamLibraryPreview } from "@/lib/steam/client";
 
@@ -32,18 +35,23 @@ export type ScheduledSteamRefreshResult = {
 export async function runScheduledSteamRefresh({
   now = new Date(),
   limit = 5,
+  user,
+  manual = false,
 }: {
   now?: Date;
   limit?: number;
+  user?: AppUser;
+  manual?: boolean;
 } = {}): Promise<ScheduledSteamRefreshResult> {
   if (!isDatabaseConfigured()) return emptyResult("DATABASE_URL is not configured.");
   if (!getSteamApiKey()) return emptyResult("STEAM_API_KEY is not configured.");
 
-  const { checkedCount, dueAccounts } = await getDueSteamAutoRefreshAccounts({ now, limit });
+  const { checkedCount, dueAccounts } = await getDueSteamAutoRefreshAccounts({ now, limit, user, manual });
   const results: ScheduledSteamRefreshItem[] = [];
 
   for (const account of dueAccounts) {
-    results.push(await refreshOneAccount(account));
+    const result = await refreshOneAccount(account, !!user && manual);
+    if (result) results.push(result);
   }
 
   const failedCount = results.filter((result) => !result.ok).length;
@@ -58,13 +66,17 @@ export async function runScheduledSteamRefresh({
   };
 }
 
-async function refreshOneAccount(account: DueSteamAutoRefreshAccount): Promise<ScheduledSteamRefreshItem> {
+async function refreshOneAccount(account: DueSteamAutoRefreshAccount, manual: boolean): Promise<ScheduledSteamRefreshItem | null> {
   try {
-    const library = await fetchSteamLibraryPreview(account.steamid64, { sampleLimit: 0 });
+    const library = await fetchSteamLibraryPreview(account.steamid64, {
+      sampleLimit: 0,
+      knownAppIds: await getKnownSteamAppIds(account.user),
+    });
     const result = await applySteamLibraryImport({
       user: account.user,
       library,
       decision: account.autoQueueNewImports ? "queue" : "review",
+      refresh: { account, manual },
     });
 
     return {
@@ -78,6 +90,7 @@ async function refreshOneAccount(account: DueSteamAutoRefreshAccount): Promise<S
       queuedCount: result.queuedCount,
     };
   } catch (error) {
+    if (error instanceof SteamRefreshSuperseded) return null;
     const message = error instanceof Error ? error.message : "Steam refresh failed.";
     await recordSteamAutoRefreshFailure({
       user: account.user,

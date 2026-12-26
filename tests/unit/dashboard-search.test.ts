@@ -107,17 +107,20 @@ describe("dashboard game search", () => {
     expect(results).toHaveLength(2);
   });
 
-  it("renders the search shell without initial results", () => {
+  it("matches games with non-Latin titles", () => {
+    expect(searchDashboardGames([game({ title: "星空" })], "星")).toHaveLength(1);
+  });
+
+  it("renders the compact search field and shortcut without initial results", () => {
     const html = renderToStaticMarkup(
       createElement(DashboardGameSearch, {
-        games: [game({ id: "short-hike", title: "A Short Hike", steamAppId: 1055540 })],
+        count: 1, query: "", onSearch: () => {},
       }),
     );
 
-    expect(html).toContain('data-dashboard-game-search="finder"');
-    expect(html).toContain("Find game");
-    expect(html).toContain("1 game indexed");
-    expect(html).toContain("Search games or Steam App ID");
+    expect(html).toContain('aria-keyshortcuts="/"');
+    expect(html).toContain("Search all games");
+    expect(html).toContain("Search 1 game or Steam ID");
     expect(html).not.toContain("A Short Hike");
   });
 });

@@ -1,0 +1,150 @@
+import Link from "next/link";
+import {
+  ArrowDown, ArrowUp, ArrowUpDown, ArrowUpToLine, ArrowDownToLine, Archive, Bookmark,
+  CheckCheck, Clock3, Ellipsis, ExternalLink, Info, ListMinus, ListPlus, Lock, Monitor,
+  Pause, Play, RotateCcw, SkipForward, Trophy,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import type { PlayGame } from "@/lib/backlog/play-library";
+import type { QueueCommand } from "@/lib/backlog/queue";
+import { getSteamStoreUrl } from "@/lib/steam/assets";
+
+type PlayCommand = "play" | "pause" | "snooze" | "skip" | "unskip" | "park" | "return" | "finish" | "done_for_now";
+
+export type GameDialog =
+  | { kind: "pick"; outgoing?: PlayGame }
+  | { kind: "replace" | "move" | "note" | "finish" | "done_for_now"; game: PlayGame };
+
+export type Controls = {
+  busy: boolean;
+  full: boolean;
+  skipDays: number;
+  first?: string;
+  last?: string;
+  show: (dialog: GameDialog) => void;
+  run: (game: PlayGame, command: QueueCommand | PlayCommand | "installed", options?: {
+    days?: number;
+    replacementGameId?: string;
+    targetGameId?: string;
+  }) => void;
+};
+
+type Props = { game: PlayGame; controls: Controls };
+
+export function MoreActions({ game, controls }: Props) {
+  const { busy, run, show, first, last } = controls;
+  const store = getSteamStoreUrl(game.steamAppId);
+  const queued = game.queuePosition != null;
+  const active = game.currentRotation;
+  const later = game.parked || game.snoozed;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button aria-label={`More actions for ${game.title}`} variant="ghost" size="icon-lg" disabled={busy} className="text-muted-foreground">
+          <Ellipsis className="size-5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56 [&_[role=menuitem]]:min-h-9">
+        {active && (
+          <>
+            <DropdownMenuItem onSelect={() => run(game, "pause")}><Pause />Pause and queue first</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => show({ kind: "finish", game })}><Trophy />Mark completed</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => show({ kind: "done_for_now", game })}><CheckCheck />Done for now</DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {queued && !game.queueLocked && (
+          <>
+            <DropdownMenuItem disabled={first === game.id} onSelect={() => run(game, "move_to_top")}><ArrowUpToLine />Move to top</DropdownMenuItem>
+            <DropdownMenuItem disabled={last === game.id} onSelect={() => run(game, "move_to_bottom")}><ArrowDownToLine />Move to bottom</DropdownMenuItem>
+            <DropdownMenuItem disabled={first === last} onSelect={() => show({ kind: "move", game })}><ArrowUpDown />Move to position…</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => run(game, "remove_from_queue")}><ListMinus />Remove from queue</DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {game.playable && !later && !queued && (
+          <DropdownMenuItem onSelect={() => run(game, "add_to_queue")}><ListPlus />Add to queue</DropdownMenuItem>
+        )}
+        {active && [1, 7, 30].map((days) => (
+          <DropdownMenuItem key={days} onSelect={() => run(game, "snooze", { days })}>
+            <Clock3 />Defer for {days} {days === 1 ? "day" : "days"}
+          </DropdownMenuItem>
+        ))}
+        {(active || game.playable) && !game.parked && (
+          <DropdownMenuItem onSelect={() => run(game, "park")}><Archive />Park for later</DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={() => show({ kind: "note", game })}><Bookmark />{game.note ? "Edit" : "Add"} note</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run(game, "installed")}><Monitor />Mark {game.installed ? "uninstalled" : "installed"}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild><Link prefetch={false} href={`/games/${game.id}`}><Info />Game details</Link></DropdownMenuItem>
+        {store && <DropdownMenuItem asChild><a href={store} target="_blank" rel="noreferrer"><ExternalLink />Steam store</a></DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function RowActions({ game, controls }: Props) {
+  const { full, run, busy, skipDays, show, first, last } = controls;
+  const queued = game.queuePosition != null;
+  const later = game.parked || game.snoozed;
+  const resume = game.status === "in_progress" || game.playtimeMinutes > 0;
+  return (
+    <div className="flex items-center gap-1 sm:gap-2 max-[375px]:gap-0 max-[375px]:[&_button]:px-1.5">
+      {queued && (game.queueLocked ? (
+        <span aria-label="Position locked" title="Position locked"><Lock className="mx-3 size-4 text-muted-foreground" /></span>
+      ) : (
+        <div className="mr-auto flex sm:mr-2">
+          <Button variant="ghost" size="icon-lg" aria-label={`Move ${game.title} up`} title="Move up"
+            disabled={busy || game.id === first} onClick={() => run(game, "promote")}><ArrowUp /></Button>
+          <Button variant="ghost" size="icon-lg" aria-label={`Move ${game.title} down`} title="Move down"
+            disabled={busy || game.id === last} onClick={() => run(game, "demote")}><ArrowDown /></Button>
+        </div>
+      ))}
+      {queued && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" disabled={busy} className="h-9 text-muted-foreground" aria-label={`Skip ${game.title}`}>
+              <SkipForward />Skip
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52 [&_[role=menuitem]]:min-h-10">
+            {[1, 7, 30].map((days) => (
+              <DropdownMenuItem key={days} onSelect={() => run(game, "snooze", { days })}>
+                <Clock3 />Defer {days} {days === 1 ? "day" : "days"}
+              </DropdownMenuItem>
+            ))}
+            {game.canSkip && <DropdownMenuItem onSelect={() => run(game, "skip")}><SkipForward />Skip {skipDays} {skipDays === 1 ? "day" : "days"}</DropdownMenuItem>}
+            <DropdownMenuSeparator />
+            {!game.queueLocked && game.id !== last && (
+              <DropdownMenuItem onSelect={() => run(game, "move_to_bottom")}><ArrowDownToLine />Move to bottom</DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => run(game, "park")}><Archive />Park for later</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {later && (
+        <Button variant="ghost" disabled={busy} className="h-9" onClick={() => run(game, game.parked ? "return" : "unskip")}>
+          <RotateCcw />Back to queue
+        </Button>
+      )}
+      {!later && !queued && game.playable && (
+        <Button variant="ghost" disabled={busy} className="h-9" onClick={() => run(game, "add_to_queue")}><ListPlus />Queue</Button>
+      )}
+      {game.playable && (
+        <Button variant="outline" disabled={busy} className="h-9 min-w-20 sm:min-w-24"
+          title={full ? "Choose which game to swap out" : "Add to Now playing"}
+          onClick={() => full ? show({ kind: "replace", game }) : run(game, "play")}>
+          <Play className="size-3.5" />{full ? "Swap in" : resume ? "Resume" : "Start"}
+        </Button>
+      )}
+      {game.currentRotation && (
+        <Button variant="outline" disabled={busy} className="h-9" onClick={() => run(game, "pause")}><Pause />Pause</Button>
+      )}
+      <MoreActions game={game} controls={controls} />
+    </div>
+  );
+}

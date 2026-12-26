@@ -113,39 +113,47 @@ export function findQueueSlotCluster<T extends Pick<QueueCandidate, "backlogSlot
 export function insertGamesWithCategoryBalance(
   existingQueue: QueueCandidate[],
   newGames: QueueCandidate[],
-  options: { windowSize?: number; startingRank?: number; rankStep?: number } = {},
+  options: { windowSize?: number; startingRank?: number; rankStep?: number; preserveExistingOrder?: boolean } = {},
 ): { queue: QueueCandidate[]; explanations: QueueExplanation[] } {
   const windowSize = options.windowSize ?? QUEUE_RULES.defaultWindowSize;
   const rankStep = options.rankStep ?? QUEUE_RULES.rankStep;
-  const locked = existingQueue
+  // Import and ordinary additions extend the player's order. Only an explicit
+  // sort/rebalance may reconsider the positions of games already in the queue.
+  const result = options.preserveExistingOrder ? normalizeQueued(existingQueue) : [];
+  const fixedIds = new Set(result.map((game) => game.id));
+  const sortable = options.preserveExistingOrder ? [] : existingQueue;
+  const locked = sortable
     .filter((game) => game.queueLocked && game.queueRank != null)
     .sort((a, b) => (a.queueRank ?? 0) - (b.queueRank ?? 0));
-  const candidates = [...existingQueue.filter((game) => !game.queueLocked), ...newGames]
-    .filter((game) => game.queueRank != null || newGames.some((candidate) => candidate.id === game.id))
-    .sort(compareCandidatesForStableFallback);
+  const candidates = [
+    ...sortable.filter((game) => !game.queueLocked && game.queueRank != null),
+    ...newGames.filter((game) => !fixedIds.has(game.id)),
+  ].sort(compareCandidatesForStableFallback);
   const maxLockedPosition = Math.max(-1, ...locked.map((game) => rankToIndex(game.queueRank ?? 0, rankStep)));
-  const totalLength = Math.max(locked.length + candidates.length, maxLockedPosition + 1);
-  const target = calculateCategoryDistribution(candidates);
-  const result: QueueCandidate[] = [];
+  const totalLength = Math.max(result.length + locked.length + candidates.length, maxLockedPosition + 1);
+  const target = calculateCategoryDistribution([...result, ...locked, ...candidates]);
+  const lastRank = result.at(-1)?.queueRank;
+  const offset = lastRank == null ? 0 : rankToIndex(lastRank, rankStep) + 1 - result.length;
   const explanations: QueueExplanation[] = [];
   let candidatePool = [...candidates];
 
-  for (let index = 0; index < totalLength; index += 1) {
+  for (let index = result.length; index < totalLength; index += 1) {
     const lockedAtPosition = locked.find((game) => rankToIndex(game.queueRank ?? 0, rankStep) === index);
     if (lockedAtPosition) {
       result.push(lockedAtPosition);
       continue;
     }
     const eligibleCandidatePool = categorySafeCandidatePool(candidatePool, result);
+    const placedDistribution = calculateCategoryDistribution(result);
     const scored = eligibleCandidatePool
       .map((candidate) => ({
         candidate,
-        score: scoreCandidate(candidate, result, target, index, totalLength, windowSize),
+        score: scoreCandidate(candidate, result, placedDistribution, target, index, totalLength, windowSize),
       }))
       .sort(compareScoredCandidates);
     const next = scored[0];
     if (!next) continue;
-    const rank = (index + 1) * rankStep;
+    const rank = (index + offset + 1) * rankStep;
     result.push({ ...next.candidate, queueRank: rank });
     explanations.push({
       gameId: next.candidate.id,
@@ -248,6 +256,20 @@ export function forceNextInQueue(
   }));
 }
 
+/** Put a paused title in the first available slot, honoring locks and Force Next. */
+export function queuePausedGame(queue: QueueCandidate[], paused: QueueCandidate) {
+  const ordered = normalizeQueued(queue).filter((game) => game.id !== paused.id);
+  const available = (game: QueueCandidate) => !game.queueLocked && game.queueRank !== FORCED_NEXT_RANK;
+  const movable = [paused, ...ordered.filter(available)];
+  const lastRank = ordered.at(-1)?.queueRank ?? 0;
+  const rankStep = QUEUE_RULES.rankStep;
+  const endRank = (Math.ceil(lastRank / rankStep) + 1) * rankStep;
+  let index = 0;
+  return [...ordered, { ...paused, queueRank: endRank }].map((slot) =>
+    available(slot) ? { ...movable[index++], queueRank: slot.queueRank } : slot,
+  );
+}
+
 export function repairQueueSlotClusters(
   queue: QueueCandidate[],
   options: { rankStep?: number } = {},
@@ -290,12 +312,11 @@ export function repairQueueSlotClusters(
 export function reorderQueueByCommand(
   queue: QueueCandidate[],
   input: { gameId: string; command: QueueMoveCommand; targetGameId?: string },
-  options: { rankStep?: number } = {},
 ) {
   const ordered = normalizeQueued(queue);
   const movable = ordered.filter((game) => !game.queueLocked);
   const moving = movable.find((game) => game.id === input.gameId);
-  if (!moving) return repairQueueSlotClusters(ordered, options);
+  if (!moving) return ordered;
 
   const nextMovable = movable.filter((game) => game.id !== input.gameId);
   const currentIndex = movable.findIndex((game) => game.id === input.gameId);
@@ -310,11 +331,16 @@ export function reorderQueueByCommand(
     nextMovable.push(moving);
   } else {
     const targetIndex = nextMovable.findIndex((game) => game.id === input.targetGameId);
-    if (targetIndex === -1) return repairQueueSlotClusters(ordered, options);
+    if (targetIndex === -1) return ordered;
     nextMovable.splice(input.command === "move_before" ? targetIndex : targetIndex + 1, 0, moving);
   }
 
-  return repairQueueSlotClusters(rebuildQueueWithMovableOrder(ordered, nextMovable), options);
+  // Reuse the exact available ranks. Hidden or locked entries may occupy
+  // intervening ranks, and a manual move may intentionally cluster genres.
+  let index = 0;
+  return ordered.map((slot) =>
+    slot.queueLocked ? slot : { ...nextMovable[index++], queueRank: slot.queueRank },
+  );
 }
 
 export function sortQueueByPreset(
@@ -330,7 +356,7 @@ export function sortQueueByPreset(
     .filter((game) => !game.queueLocked)
     .sort((a, b) => compareForSortPreset(a, b, preset, orderIndex));
 
-  return repairQueueSlotClusters(rebuildQueueWithMovableOrder(ordered, movable), options);
+  return rankQueueSequentially(movable.concat(ordered.filter((game) => game.queueLocked)), options);
 }
 
 function rankToIndex(rank: number, rankStep: number) {
@@ -340,13 +366,13 @@ function rankToIndex(rank: number, rankStep: number) {
 function scoreCandidate(
   candidate: QueueCandidate,
   placed: QueueCandidate[],
+  placedDistribution: Distribution,
   target: Distribution,
   index: number,
   totalLength: number,
   windowSize: number,
 ) {
   const recent = placed.slice(-windowSize);
-  const placedDistribution = calculateCategoryDistribution(placed);
   const targetSlotShare = target.total === 0 ? 0 : (target.slots[candidate.backlogSlot] ?? 0) / target.total;
   const expectedSlotCount = targetSlotShare * (index + 1);
   const slotNeed = expectedSlotCount - (placedDistribution.slots[candidate.backlogSlot] ?? 0);
@@ -487,11 +513,6 @@ function normalizeQueued(queue: QueueCandidate[]) {
       if (rank !== 0) return rank;
       return a.title.localeCompare(b.title);
     });
-}
-
-function rebuildQueueWithMovableOrder(ordered: QueueCandidate[], movable: QueueCandidate[]) {
-  const movableQueue = [...movable];
-  return ordered.map((game) => (game.queueLocked ? game : movableQueue.shift() ?? game));
 }
 
 function compareForSortPreset(

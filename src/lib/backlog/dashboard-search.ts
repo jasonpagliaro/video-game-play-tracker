@@ -11,8 +11,8 @@ export type DashboardSearchItem = {
   queuePosition: number | null;
 };
 
-export function searchDashboardGames(
-  games: DashboardSearchItem[],
+export function searchDashboardGames<T extends DashboardSearchItem>(
+  games: T[],
   query: string,
   options: { limit?: number } = {},
 ) {
@@ -26,7 +26,7 @@ export function searchDashboardGames(
       const rank = getSearchRank(game, preparedQuery);
       return rank == null ? null : { game, index, rank };
     })
-    .filter((result): result is { game: DashboardSearchItem; index: number; rank: number } => result != null)
+    .filter((result) => result != null)
     .sort((a, b) => {
       if (a.rank !== b.rank) return a.rank - b.rank;
       if (a.game.currentRotation !== b.game.currentRotation) return a.game.currentRotation ? -1 : 1;
@@ -85,7 +85,7 @@ function normalizeSearchText(value: string) {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .replace(/\s+/g, " ");
 }

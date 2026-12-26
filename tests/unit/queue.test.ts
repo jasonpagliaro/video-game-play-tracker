@@ -6,6 +6,7 @@ import {
   findQueueSlotCluster,
   forceNextInQueue,
   insertGamesWithCategoryBalance,
+  queuePausedGame,
   rankQueueSequentially,
   rebalanceQueue,
   reorderQueueByCommand,
@@ -108,6 +109,47 @@ describe("queue balancing", () => {
     const locked = { ...game("locked", "horror"), queueLocked: true, queueRank: 1000 };
     const { queue } = insertGamesWithCategoryBalance([locked], [game("a", "action"), game("b", "puzzle")]);
     expect(queue[0]?.id).toBe("locked");
+  });
+
+  it("appends a balanced set of imports without re-ranking existing games or duplicating them", () => {
+    const existing = [
+      game("forced", "action", 1, { queueRank: 1 }),
+      game("locked", "action", 1, { queueRank: 3000, queueLocked: true }),
+      game("moved", "action", 1, { queueRank: 8000 }),
+    ];
+    const additions = [existing[1], game("another-action", "action", 99), game("other", "puzzle", 1)];
+    const { queue } = insertGamesWithCategoryBalance(existing, additions, { preserveExistingOrder: true });
+    expect(queue.slice(0, 3)).toEqual(existing);
+    expect(queue.slice(3).map(({ id, queueRank }) => [id, queueRank])).toEqual([
+      ["other", 9000], ["another-action", 10000],
+    ]);
+  });
+
+  it("puts a paused game in the first movable slot behind force-next and locked picks", () => {
+    const queue = [
+      game("forced", "action", 1, { queueRank: 1 }),
+      game("locked", "action", 1, { queueRank: 2000, queueLocked: true }),
+      game("last", "puzzle", 99, { queueRank: 5000 }),
+    ];
+    const ranked = queuePausedGame(queue, game("paused", "action"));
+    expect(ranked.map(({ id, queueRank }) => [id, queueRank])).toEqual([
+      ["forced", 1], ["locked", 2000], ["paused", 5000], ["last", 6000],
+    ]);
+  });
+
+  it("preserves intentional runs, locked games and ranks reserved for deferred games on a bump", () => {
+    const queue = [
+      ...queued(["a", "b", "c"]),
+      game("puzzle", "puzzle", 99, { queueRank: 4000 }),
+      game("locked", "action", 1, { queueRank: 5000, queueLocked: true }),
+      game("tail", "action", 1, { queueRank: 7000 }),
+    ];
+    const moved = reorderQueueByCommand(queue, { gameId: "tail", command: "promote" });
+    expect(moved.map(({ id, queueRank }) => [id, queueRank])).toEqual([
+      ["a", 1000], ["b", 2000], ["c", 3000], ["tail", 4000], ["locked", 5000], ["puzzle", 7000],
+    ]);
+    expect(reorderQueueByCommand(moved, { gameId: "locked", command: "demote" })).toEqual(moved);
+    expect(reorderQueueByCommand(moved, { gameId: "a", command: "promote" })).toEqual(moved);
   });
 
   it("filters terminal, active, and ignored games out of auto-queue candidates", () => {

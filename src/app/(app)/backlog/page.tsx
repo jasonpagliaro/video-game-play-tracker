@@ -8,7 +8,7 @@ export default async function BacklogPage() {
   const [settings, games] = await Promise.all([getSettings(user), getGames(user)]);
   return (
     <div className="grid gap-4 p-4 lg:p-6">
-      <PageHeader title="Full Backlog" description="Single source of truth with filters, fast status changes, and manual category overrides." />
+      <PageHeader title="Library" description="Filter your games or select several to edit together." />
       <GameTable games={games} settings={settings} />
     </div>
   );

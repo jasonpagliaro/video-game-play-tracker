@@ -71,12 +71,19 @@ Known local environment notes:
 - Shell paths under App Router route groups, such as `src/app/(app)/import/page.tsx`, should be quoted.
 - npm audit can suggest forced breaking changes for framework transitive dependencies. Do not apply `npm audit fix --force` without an intentional upgrade and validation pass.
 
-## Phase 1 Routes
+## Using the tracker
+
+Home shows Now playing and the first games in Up next. Press `/` to search the whole library by name or Steam ID. Use Start or Resume to change the tracker and Launch or Install to open Steam. Swap works even with empty slots. The outgoing game keeps its notes and play history and takes the incoming game's queue position, or the first available spot for an unqueued or deferred replacement.
+
+Use the arrows to move a game by one available position. The other actions include a specific position, top, bottom, notes and parking. Skip offers 1, 7 or 30 days plus the configured skip duration. Timed deferrals return automatically when due. Open Later to bring a game back early or revisit parked games. Recently added covers 30 days.
+
+## Routes
 
 - `/` dashboard
 - `/rotation`
 - `/backlog`
-- `/queue`
+- `/queue` with 25 games initially, or `/queue?view=table` for sorting and bulk edits
+- `/stats` for the detailed library, rotation, Deck and queue metrics
 - `/completed`
 - `/dnf`
 - `/ongoing`
@@ -112,7 +119,9 @@ Steam libraries must be visible to the API. Empty/private-library results are sa
 
 The app includes a secured Vercel Cron route at `/api/cron/steam-refresh`. It refreshes saved Steam accounts when their per-user Settings cadence is due. The cadence is configured as days plus hours, defaults to 1 day, and is enabled by default after a Steam account has been synced.
 
-Set `CRON_SECRET` in Vercel. The cron route requires `Authorization: Bearer $CRON_SECRET`. The committed `vercel.json` uses a daily trigger so it can deploy on Vercel Hobby. The route still honors days-plus-hours cadences whenever it is invoked; sub-day production refreshes require Vercel Pro cron frequency or an external scheduler calling the same route more often.
+Set `CRON_SECRET` in Vercel. The cron route requires `Authorization: Bearer $CRON_SECRET`. The schedule in `vercel.json` runs once daily in the 09:00 UTC hour. For intervals of at least 24 hours the daily job compares whole hours so a slight shift in start time cannot cost an extra day. Opening Home can catch up an overdue check, including shorter intervals. There is no background timer in the browser.
+
+**Sync now** checks saved, enabled Steam accounts on demand even when automatic checks are off. The authenticated `POST /api/import/steam/refresh` uses the signed-in user's saved profile and import preferences. Each refresh checks the entire owned library, processes up to 200 games per database batch and limits optional store and Deck requests to eight titles, prioritizing additions. Only new games qualify for automatic queue insertion. Existing choices and prior metadata survive a missing optional response.
 
 ## Deployment
 

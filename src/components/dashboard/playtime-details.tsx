@@ -1,12 +1,11 @@
-import { getPlaytimeMetrics } from "@/lib/backlog/playtime-metrics";
-import type { GameSummary } from "@/lib/backlog/types";
+import { getPlaytimeMetrics, type PlaytimeMetricSource } from "@/lib/backlog/playtime-metrics";
 import { cn } from "@/lib/utils";
 
 export function DashboardPlaytimeSummary({
   game,
   className,
 }: {
-  game: Pick<GameSummary, "playtimeMinutes" | "estimatedHours" | "lastPlayed" | "backlogSlot" | "completionType">;
+  game: PlaytimeMetricSource;
   className?: string;
 }) {
   const metrics = getPlaytimeMetrics(game);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 
 import { CompletionTypeBadge, SlotBadge } from "@/components/badges/game-badges";
@@ -15,6 +16,7 @@ import type { SteamLibraryPreview } from "@/lib/steam/library";
 import type { ImportDecision, SteamImportApplyResult } from "@/lib/db/repository";
 
 export function SteamImportPanel({ defaultDecision = "review" }: { defaultDecision?: ImportDecision }) {
+  const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [decision, setDecision] = useState<ImportDecision>(defaultDecision);
   const [preview, setPreview] = useState<SteamLibraryPreview | null>(null);
@@ -53,6 +55,7 @@ export function SteamImportPanel({ defaultDecision = "review" }: { defaultDecisi
       return;
     }
     setResult(json);
+    router.refresh();
   }
 
   return (
@@ -68,7 +71,13 @@ export function SteamImportPanel({ defaultDecision = "review" }: { defaultDecisi
               id="steam-identifier"
               value={identifier}
               placeholder="SteamID64, /profiles URL, /id URL, SteamID2, SteamID3, or vanity name"
-              onChange={(event) => setIdentifier(event.target.value)}
+              disabled={pending}
+              onChange={(event) => {
+                setIdentifier(event.target.value);
+                setPreview(null);
+                setResult(null);
+                setError(null);
+              }}
             />
           </div>
           <div className="grid gap-2 md:grid-cols-[240px_1fr] md:items-end">
@@ -98,7 +107,7 @@ export function SteamImportPanel({ defaultDecision = "review" }: { defaultDecisi
               </Button>
               <Button
                 type="button"
-                disabled={!identifier.trim() || !preview || pending}
+                disabled={!identifier.trim() || !preview?.validCount || pending}
                 onClick={() => startTransition(applyImport)}
               >
                 <RefreshCw className="mr-2 h-4 w-4" />
@@ -133,7 +142,7 @@ export function SteamImportPanel({ defaultDecision = "review" }: { defaultDecisi
             </div>
             {preview.privateOrEmpty ? (
               <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100">
-                Steam returned no library games. Apply will not mark existing games missing from this result.
+                Steam returned no games. Check that your game details are public, then preview again.
               </div>
             ) : null}
             <div className="overflow-hidden rounded-lg border border-border">

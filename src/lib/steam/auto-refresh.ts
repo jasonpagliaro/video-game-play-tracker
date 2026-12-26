@@ -22,7 +22,9 @@ export function validateSteamSyncInterval(days: number, hours: number) {
   return null;
 }
 
-export function isSteamRefreshDue(input: SteamRefreshDueInput, now: Date) {
+const HOUR = 60 * 60 * 1000;
+
+export function isSteamRefreshDue(input: SteamRefreshDueInput, now: Date, dailyCron = false) {
   if (!input.steamAutoSyncEnabled || !input.steamid64) return false;
   const intervalHours = getSteamSyncIntervalHours(input);
   if (intervalHours < 1) return false;
@@ -32,5 +34,10 @@ export function isSteamRefreshDue(input: SteamRefreshDueInput, now: Date) {
   const lastSyncMs = lastSync.getTime();
   if (Number.isNaN(lastSyncMs)) return true;
 
-  return now.getTime() - lastSyncMs >= intervalHours * 60 * 60 * 1000;
+  // The daily job can run at a different minute within its scheduled hour.
+  // Compare hour buckets for that job so a few seconds of drift don't cost a day.
+  if (dailyCron && intervalHours >= 24) {
+    return Math.floor(now.getTime() / HOUR) - Math.floor(lastSyncMs / HOUR) >= intervalHours;
+  }
+  return now.getTime() - lastSyncMs >= intervalHours * HOUR;
 }

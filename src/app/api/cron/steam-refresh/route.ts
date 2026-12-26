@@ -11,7 +11,7 @@ export async function GET(request: Request) {
 
   try {
     const result = await runScheduledSteamRefresh();
-    return Response.json(result);
+    return Response.json(result, { status: result.ok ? 200 : 503 });
   } catch (error) {
     return Response.json(
       { ok: false, error: error instanceof Error ? error.message : "Scheduled Steam refresh failed." },

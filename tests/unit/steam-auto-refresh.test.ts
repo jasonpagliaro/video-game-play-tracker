@@ -9,6 +9,21 @@ import {
 const now = new Date("2026-06-22T12:00:00.000Z");
 
 describe("Steam auto-refresh cadence", () => {
+  it("does not miss a daily run when the job starts earlier within its scheduled hour", () => {
+    const account = {
+      steamAutoSyncEnabled: true,
+      steamSyncIntervalDays: 1,
+      steamSyncIntervalHours: 0,
+      steamid64: "76561197960287930",
+      lastLibrarySyncAt: "2026-06-21T12:30:47.375Z",
+    };
+    expect(isSteamRefreshDue(account, now, true)).toBe(true);
+    expect(isSteamRefreshDue(account, now)).toBe(false);
+    expect(isSteamRefreshDue({ ...account, lastLibrarySyncAt: "2026-06-21T13:00:00Z" }, now, true)).toBe(false);
+    expect(isSteamRefreshDue({ ...account, steamSyncIntervalDays: 2 }, now, true)).toBe(false);
+    expect(isSteamRefreshDue({ ...account, steamAutoSyncEnabled: false }, now, true)).toBe(false);
+  });
+
   it("converts days and hours into an hourly interval", () => {
     expect(getSteamSyncIntervalHours({ steamSyncIntervalDays: 1, steamSyncIntervalHours: 6 })).toBe(30);
     expect(getSteamSyncIntervalHours({ steamSyncIntervalDays: 0, steamSyncIntervalHours: 6 })).toBe(6);

@@ -2,11 +2,11 @@
 
 ## Recommended Next Action
 
-The three selected improvements are implemented. The next proposed feature is achievement refresh, with unavailable or private results preserving prior evidence. See the [ranked backlog](PROPOSED_CHANGES.md).
+Review the [December 25 roadmap](PROPOSED_CHANGES.md#roadmap-for-review) with the owner. The first proposal is Undo for moves, swaps, pauses and deferrals. After selection, test a stale reversal against a second edit before building the control.
 
 ## Current Work Mode
 
-The December audit is complete. Product changes remain proposals until selected.
+The requested Home, queue and Steam refresh changes are implemented. Before the next change, check the next scheduled Steam result in `sync_runs` for a successful library run and compare its timing with the previous one. Keep this read-only. A manual sync inside the configured interval may make a scheduled run unnecessary. Further product changes remain proposals until selected.
 
 ## Boundaries
 

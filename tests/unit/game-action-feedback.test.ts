@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const repositoryMocks = vi.hoisted(() => ({
   addQueuedGameToRotation: vi.fn(),
   applyQueueCommand: vi.fn(),
+  applyRotationCommand: vi.fn(),
   bulkUpdateGames: vi.fn(),
   fillRotationFromQueue: vi.fn(),
   getGameVisibilitySnapshot: vi.fn(),
@@ -39,6 +40,7 @@ import { revalidatePath } from "next/cache";
 import {
   autoSaveGameFieldAction,
   queueCommandFeedbackAction,
+  rotationCommandFeedbackAction,
   returnParkedGameToQueueFeedbackAction,
   sortQueueFeedbackAction,
 } from "@/server/actions/game-actions";
@@ -104,6 +106,47 @@ describe("game action feedback", () => {
     });
   });
 
+  it("passes the visible queue and optimistic state to authenticated commands", async () => {
+    await queueCommandFeedbackAction(formData({
+      gameId: "moved", command: "promote", expectedRank: "3000", availableOnly: "true",
+    }));
+    expect(repositoryMocks.applyQueueCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "user-1" }),
+      expect.objectContaining({ gameId: "moved", expectedRank: 3000, availableOnly: true }),
+    );
+    await rotationCommandFeedbackAction(formData({
+      gameId: "next", command: "play", replacementGameId: "current",
+      expectedActive: "false", expectedStatus: "parked", expectedRank: "",
+    }));
+    expect(repositoryMocks.applyRotationCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "user-1" }),
+      expect.objectContaining({
+        gameId: "next", command: "play", replacementGameId: "current",
+        expectedActive: false, expectedStatus: "parked", expectedRank: null,
+      }),
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/games/current");
+    expect(revalidatePath).toHaveBeenCalledWith("/games/next");
+    expect(parseActionFeedback(cookieMocks.set.mock.calls[1][1])?.status).toBe("success");
+  });
+
+  it("rejects bad snooze durations, unknown commands and malformed status without writing", async () => {
+    await rotationCommandFeedbackAction(formData({ gameId: "a", command: "snooze", days: "-2" }));
+    await rotationCommandFeedbackAction(formData({ gameId: "a", command: "constructor" }));
+    await rotationCommandFeedbackAction(formData({ gameId: "a", command: "pause", expectedStatus: "bad" }));
+    expect(repositoryMocks.applyRotationCommand).not.toHaveBeenCalled();
+    expect(cookieMocks.set.mock.calls.map(([, feedback]) => parseActionFeedback(feedback)?.status))
+      .toEqual(["error", "error", "error"]);
+  });
+
+  it("shows a stale swap failure without reporting success", async () => {
+    repositoryMocks.applyRotationCommand.mockRejectedValueOnce(new Error("That replacement is no longer active."));
+    await rotationCommandFeedbackAction(formData({ gameId: "a", command: "play", replacementGameId: "stale" }));
+    expect(parseActionFeedback(cookieMocks.set.mock.calls[0][1])).toMatchObject({
+      status: "error", message: "That replacement is no longer active.",
+    });
+  });
+
   it("confirms sort and return-to-queue actions", async () => {
     await sortQueueFeedbackAction(formData({ preset: "app_recommendation" }));
     await returnParkedGameToQueueFeedbackAction(formData({ gameId: "game-1" }));
@@ -133,8 +176,8 @@ describe("game autosave revalidation", () => {
     repositoryMocks.getGameVisibilitySnapshot.mockResolvedValue(visibilitySnapshot());
   });
 
-  it("uses detail-only revalidation when backlog category saves without queue rebalance", async () => {
-    repositoryMocks.updateGameFields.mockResolvedValueOnce({ rebalanced: false });
+  it("uses detail-only revalidation when backlog category saves outside the queue", async () => {
+    repositoryMocks.updateGameFields.mockResolvedValueOnce({ queueAffected: false });
     repositoryMocks.getGameVisibilitySnapshot.mockResolvedValueOnce(visibilitySnapshot({ backlogSlot: "puzzle" }));
 
     const result = await autoSaveGameFieldAction({ gameId: "game-1", field: "backlogSlot", value: "puzzle" });
@@ -149,8 +192,8 @@ describe("game autosave revalidation", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/games/game-1");
   });
 
-  it("uses full app revalidation when finish style saves with queue rebalance", async () => {
-    repositoryMocks.updateGameFields.mockResolvedValueOnce({ rebalanced: true });
+  it("uses full app revalidation when a queued game's finish style changes", async () => {
+    repositoryMocks.updateGameFields.mockResolvedValueOnce({ queueAffected: true });
     repositoryMocks.getGameVisibilitySnapshot.mockResolvedValueOnce(
       visibilitySnapshot({ completionType: "sandbox", queueRank: 1000 }),
     );
@@ -172,6 +215,7 @@ describe("game autosave revalidation", () => {
       "/dnf",
       "/parking-lot",
       "/ongoing",
+      "/stats",
       "/games/game-1",
     ]);
   });

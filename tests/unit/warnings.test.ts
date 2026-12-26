@@ -91,7 +91,8 @@ describe("warning summaries", () => {
       "app_recommendation",
     );
 
-    const warnings = summarizeWarnings(queue.map((item) => game(item)), defaultSettings());
+    const warnings = summarizeWarnings(queue.map(({ id, queueRank, backlogSlot }) =>
+      game({ id, queueRank, backlogSlot })), defaultSettings());
 
     expect(warnings.some((warning) => warning.code === "queue_variety_poor")).toBe(false);
   });
