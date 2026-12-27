@@ -1,6 +1,6 @@
-import type { PickDevice, SessionMinutes } from "./play-suggestions";
+import { PICK_INTENTS, type PickDevice, type PickIntent, type SessionMinutes } from "./play-suggestions";
 
-export type PickerView = { device: PickDevice; minutes: SessionMinutes; offset: number; scope: string };
+export type PickerView = { device: PickDevice; minutes: SessionMinutes; intent: PickIntent; seed: number; offset: number; scope: string };
 
 function validChoices(value: unknown): value is Pick<PickerView, "device" | "minutes"> {
   return !!value && typeof value === "object" && "device" in value && "minutes" in value &&
@@ -9,7 +9,7 @@ function validChoices(value: unknown): value is Pick<PickerView, "device" | "min
 }
 
 // Only explicit device and time choices persist across browser sessions. Search
-// context and the page stay in the current tab. Never persist a pending action.
+// context, intent, shuffle order and the page stay in the current tab. Never persist a pending action.
 export function readPicker(key: string, scope: string, fallback: PickerView): PickerView {
   let choices = fallback;
   try {
@@ -20,8 +20,12 @@ export function readPicker(key: string, scope: string, fallback: PickerView): Pi
   const view = { ...choices, scope, offset: sameView ? fallback.offset : 0 };
   try {
     const page = JSON.parse(window.sessionStorage.getItem(key) ?? "null");
-    if (page?.scope === scope && Number.isSafeInteger(page.offset) && page.offset >= 0 &&
-        page.device === view.device && page.minutes === view.minutes) return { ...view, offset: page.offset };
+    if (page && PICK_INTENTS.includes(page.intent) && Number.isInteger(page.seed) &&
+        page.seed >= 0 && page.seed <= 0xffffffff) {
+      const samePage = page.scope === scope && page.device === view.device && page.minutes === view.minutes;
+      const offset = samePage && Number.isSafeInteger(page.offset) && page.offset >= 0 ? page.offset : 0;
+      return { ...view, intent: page.intent, seed: page.seed, offset };
+    }
   } catch { /* Browsing works without storage. */ }
   return view;
 }

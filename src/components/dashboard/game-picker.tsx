@@ -10,12 +10,16 @@ import {
 } from "@/components/ui/dialog";
 import { EMPTY_FILTERS, matchesPlayFilters, type PlayFilters } from "@/lib/backlog/play-filters";
 import { getPlayLists, type PlayGame } from "@/lib/backlog/play-library";
-import { PICK_COUNT, suggestGames, type PickDevice } from "@/lib/backlog/play-suggestions";
+import { PICK_COUNT, PICK_INTENTS, suggestGames, type PickDevice, type PickIntent } from "@/lib/backlog/play-suggestions";
 import { getSteamInstallUrl, getSteamLaunchUrl, getSteamLibraryUrl } from "@/lib/steam/assets";
 import type { Controls } from "./game-controls";
 import { ActionDialog } from "./game-dialog";
 import { GameIdentityBanner } from "./game-identity-banner";
 import { useMacListings } from "./use-mac-listings";
+
+const intentLabels = {
+  balanced: "Balanced", continue: "Continue", new: "Something new", surprise: "Surprise me",
+} satisfies Record<PickIntent, string>;
 
 const devices = [
   ["pc", "PC", Monitor], ["deck", "Steam Deck", Gamepad2], ["mac", "Mac", Laptop],
@@ -53,15 +57,15 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
   const content = useRef<HTMLDivElement>(null);
   const explicit = useRef(false);
   const [view, setView] = useState<PickerView>({
-    device: bedtime ? "mac" : filters.deck !== "any" ? "deck" : "pc", minutes: 30, offset: 0, scope: scopeKey,
+    device: bedtime ? "mac" : filters.deck !== "any" ? "deck" : "pc", minutes: 30, intent: "balanced", seed: 0, offset: 0, scope: scopeKey,
   });
   const [anchorId, setAnchorId] = useState<string>();
-  const { device, minutes } = view;
+  const { device, minutes, intent, seed } = view;
   const [lookup, setLookup] = useState(false);
   const mac = useMacListings(games, lookup);
   const loading = device === "mac" && (checking || mac.checking);
   const { picks, total, offset } = open ? suggestGames(mac.items.filter(g => matchesPlayFilters(g, filters)), {
-    device, minutes, offset: view.scope === scopeKey ? view.offset : 0,
+    device, minutes, intent, seed, offset: view.scope === scopeKey ? view.offset : 0,
     anchorId, coop: filters.coop, bedtime,
   }) : { picks: [], total: 0, offset: 0 };
   const remaining = total - offset - picks.length;
@@ -94,16 +98,21 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
     return () => cancelAnimationFrame(frame);
   }, [returnId]);
 
-  function page(next: number) {
-    change({ device, minutes, scope: scopeKey, offset: next });
+  function choose(next: Partial<PickerView>) {
+    change({ ...view, scope: scopeKey, offset: 0, ...next }, "device" in next || "minutes" in next);
     if (content.current) content.current.scrollTop = 0;
+  }
+
+  function handleIntentChange(value: PickIntent) {
+    // Only an explicit request starts a new shuffle. Renders and Back reuse it.
+    choose({ intent: value, seed: value === "surprise" ? window.crypto.getRandomValues(new Uint32Array(1))[0] : 0 });
   }
 
   return (
     <Dialog open={open} onOpenChange={next => {
       if (next) show();
       else {
-        rememberPicker(key, { device, minutes, scope: scopeKey, offset });
+        rememberPicker(key, { ...view, scope: scopeKey, offset });
         setSwap(null);
         setOpen(false);
       }
@@ -127,10 +136,22 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
           <DialogTitle>What should I play?</DialogTitle>
           <DialogDescription className="text-xs">
             {bedtime ? "Mac games in Bedtime" : device === "mac" ? "Now playing, Up next and Bedtime" : "Now playing and Up next"}
-            {filters.coop && " including co-op"}
+            {filters.coop && " \u00b7 Co-op only"}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3">
+        <div className="grid min-w-0 gap-2">
+          <fieldset className="min-w-0">
+            <legend className="sr-only">What are you in the mood for?</legend>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-[1fr_1fr_1.45fr_1.2fr]">
+              {PICK_INTENTS.map(value => (
+                <label key={value} className="flex min-h-10 cursor-pointer items-center justify-center rounded-lg border px-1 text-center text-xs font-medium text-muted-foreground hover:text-foreground has-checked:border-primary/50 has-checked:bg-primary/10 has-checked:text-primary has-focus-visible:ring-2 has-focus-visible:ring-ring sm:text-sm">
+                  <input className="sr-only" type="radio" name="pick-intent" checked={intent === value}
+                    onChange={() => handleIntentChange(value)} />
+                  {intentLabels[value]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           {!bedtime && (
             <fieldset>
               <legend className="sr-only">Device</legend>
@@ -138,7 +159,7 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
                 {devices.map(([value, label, Icon]) => (
                   <label className={choice} key={value}>
                     <input className="sr-only" type="radio" name="pick-device" checked={device === value}
-                      onChange={() => change({ device: value, minutes, scope: scopeKey, offset: 0 }, true)} />
+                      onChange={() => choose({ device: value })} />
                     <Icon className="size-4 max-[370px]:hidden" />{label}
                   </label>
                 ))}
@@ -146,16 +167,24 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
             </fieldset>
           )}
           <fieldset>
-            <legend className="mb-1.5 text-xs font-medium text-muted-foreground">Time for this session</legend>
+            <legend className="mb-1 text-xs font-medium text-muted-foreground">Time for this session</legend>
             <div className="grid grid-cols-5 rounded-xl bg-muted p-1">
               {times.map(([value, label]) => (
                 <label className={choice} key={label}>
                   <input className="sr-only" type="radio" name="pick-time" checked={minutes === value}
-                    onChange={() => change({ device, minutes: value, scope: scopeKey, offset: 0 }, true)} />{label}
+                    onChange={() => choose({ minutes: value })} />{label}
                 </label>
               ))}
             </div>
           </fieldset>
+          {intent === "surprise" && total > (picks[0]?.forced ? 2 : 1) && (
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              Shuffled picks
+              <Button size="sm" variant="outline" onClick={() => handleIntentChange("surprise")} disabled={!!loading}>
+                <Dices />Shuffle again
+              </Button>
+            </div>
+          )}
           {!!scope.length && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Board filters">
             {scope.map(({ label, remove }) => (
               <Button key={label} variant="secondary" size="sm" className="h-auto min-h-9 max-w-full rounded-full text-xs"
@@ -172,15 +201,17 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
         <div aria-live="polite" aria-atomic="true" aria-busy={!!loading} className="min-w-0">
           {!!picks.length && (
             <ol aria-label="Suggested games" className="divide-y border-y">
-              {picks.map(({ game, forced, reason }) => (
+              {picks.map(({ game, forced, reason, label }) => (
                 <li key={game.id}>
                   <Link href={`/games/${game.id}`} prefetch={false} data-picker-game={game.id}
                     className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-3 hover:bg-muted/60 sm:gap-4">
                     <GameIdentityBanner steamAppId={game.steamAppId} title={game.title} className="w-24 rounded-md max-sm:hidden" />
                     <div className="grid min-w-0 flex-1 gap-1">
                       <h3 className="font-semibold leading-snug wrap-anywhere group-hover:text-primary">{game.title}</h3>
-                      <p className="text-xs font-medium text-primary">{pickDetails(game, device, forced)}</p>
-                      <p className="text-[13px] leading-snug text-muted-foreground">{reason}</p>
+                      <p className="text-xs font-medium text-primary">{pickDetails(game, device, forced, filters.coop)}</p>
+                      <p className="text-[13px] leading-snug text-muted-foreground">
+                        {label && <span className="font-medium text-foreground">{label}{" \u00b7 "}</span>}{reason}
+                      </p>
                     </div>
                     <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
                   </Link>
@@ -203,7 +234,9 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
           {loading && <p role="status" className="mt-2 text-sm text-muted-foreground">Checking Mac listings on Steam…</p>}
           {!loading && !picks.length && (
             <p className="rounded-xl border border-dashed p-5 text-center text-sm text-muted-foreground">
-              No matching games. {bedtime ? "Only available Bedtime games with a Mac listing qualify."
+              No matching games. {intent === "continue" ? "No return point matches these choices. Try Balanced or change your filters."
+                : intent === "new" ? "No unplayed games match these choices. Try Balanced or change your filters."
+                : bedtime ? "Only available Bedtime games with a Mac listing qualify."
                 : scope.length ? "Remove a filter above or try another device."
                 : device === "deck" ? "Only Verified or Playable games qualify."
                 : device === "mac" ? "Only games with a Mac listing qualify. Unknown titles stay out."
@@ -225,12 +258,12 @@ export function GamePicker({ games, controls, active, busy, filters = EMPTY_FILT
             </span>
             <div className="ml-auto flex gap-1">
               {offset > 0 && (
-                <Button variant="outline" size="icon-lg" aria-label="Previous picks" onClick={() => page(offset - PICK_COUNT)}>
+                <Button variant="outline" size="icon-lg" aria-label="Previous picks" onClick={() => choose({ offset: offset - PICK_COUNT })}>
                   <ArrowLeft />
                 </Button>
               )}
               {remaining > 0 && (
-                <Button className="h-10 px-3" disabled={!!loading} onClick={() => page(offset + PICK_COUNT)}>
+                <Button className="h-10 px-3" disabled={!!loading} onClick={() => choose({ offset: offset + PICK_COUNT })}>
                   {remaining >= PICK_COUNT ? "Next three" : remaining === 2 ? "Last two" : "Last one"}<ArrowRight />
                 </Button>
               )}
@@ -260,13 +293,15 @@ function SteamShortcut({ game, device }: { game: PlayGame; device: PickDevice })
   );
 }
 
-function pickDetails(game: PlayGame, device: PickDevice, forced: boolean) {
+function pickDetails(game: PlayGame, device: PickDevice, forced: boolean, coop: boolean) {
   const place = device === "mac" && game.bedtimeRank != null ? (game.bedtimeTried ? "Bedtime" : "Untried in Bedtime")
     : forced ? "You picked this next" : game.queuePosition != null ? `Queue #${game.queuePosition}` : game.state;
   const support = device === "deck" ? [game.deck === "verified" ? "Deck Verified" : "Deck Playable", game.deckNote].filter(Boolean).join(" · ")
     : device === "mac" ? game.playedOnMac ? "Played on Mac" : "Mac listed"
     : game.installed ? "Installed on PC" : game.manualInstall || game.detectedInstalled === false ? "Needs install" : "Install unknown";
+  const access = !coop ? null : game.coopAccess === "online" ? "Online co-op listed" :
+    game.coopAccess === "local" ? "Local co-op listed" : "Co-op type unknown";
   const hours = game.finishHours;
   const estimate = hours == null ? null : `~${formatFinishHours(hours)} total`;
-  return [place, game.personalInterest === "high" && "High interest", support, estimate].filter(Boolean).join(" · ");
+  return [place, game.personalInterest === "high" && "High interest", support, game.vrOnly && "VR required", access, estimate].filter(Boolean).join(" · ");
 }

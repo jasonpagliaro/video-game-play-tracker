@@ -22,6 +22,20 @@ export function supportsCoop(tags?: string[] | null): boolean {
   return tags?.some((tag) => COOP_TAG.test(tag.trim().replace(/[\s-]+/g, " "))) ?? false;
 }
 
+// Keep the narrowest explicit setup evidence. Optional VR is not a requirement,
+// and a local tag alone doesn't prove that online play is impossible.
+export function pickerSetup(tags?: string[] | null) {
+  const listed = tags?.map(tag => tag.trim().replace(/[\s-]+/g, " ").toLowerCase()) ?? [];
+  const coopAccess: "online" | "local" | null = listed.some(tag => /^online co ?op$/.test(tag)) ? "online" :
+    listed.some(tag => /^(local|couch|shared\/split screen|split screen) co ?op$/.test(tag)) ? "local" : null;
+  return {
+    vrOnly: listed.includes("vr only"),
+    saveAnytime: listed.includes("save anytime"),
+    idler: listed.includes("idler") || listed.includes("idle"),
+    coopAccess,
+  };
+}
+
 export function matchesPlayFilters(game: PlayGame, filters: PlayFilters): boolean {
   if (filters.installed && !game.installed) return false;
   if (filters.coop && !game.supportsCoop) return false;

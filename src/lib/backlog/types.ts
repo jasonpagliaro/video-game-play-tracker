@@ -171,7 +171,15 @@ export type GameSummary = Pick<
   | "steamid64Owner"
   | "notes"
   | "dnfReason"
-> & { supportsCoop?: boolean; dateStarted?: Date | null; checkIn?: CheckInSummary | null };
+> & {
+  supportsCoop?: boolean;
+  vrOnly?: boolean;
+  saveAnytime?: boolean;
+  idler?: boolean;
+  coopAccess?: "online" | "local" | null;
+  dateStarted?: Date | null;
+  checkIn?: CheckInSummary | null;
+};
 
 export type GameStatusHistoryEntry = {
   id: string;

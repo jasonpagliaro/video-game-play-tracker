@@ -75,6 +75,69 @@ describe("filtering games", () => {
   ], defaultSettings(), now);
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const order = () => Array.from(document.querySelectorAll<HTMLLIElement>("[data-list-game]"), row => row.value);
+  const choose = (name: string) => fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name }));
+  const picks = () => Array.from(screen.getByRole("dialog").querySelectorAll<HTMLElement>("[data-picker-game]"),
+    link => link.dataset.pickerGame);
+
+  it("applies intent within the current filters and recovers empty picks without clearing search", () => {
+    window.history.replaceState(null, "", "/queue?installed=1");
+    render(<PlayBoard library={filteredLibrary} queuePage />);
+    click("Pick for me");
+    expect(screen.getByRole("radio", { name: "Balanced", checked: true })).toBeTruthy();
+    choose("Continue");
+    expect(picks()).toEqual(["Current"]);
+    choose("Something new");
+    expect(picks().sort()).toEqual(["Long", "Together"]);
+    click("Close");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Together" } });
+    click("Pick for me");
+    choose("Continue");
+    expect(picks()).toEqual([]);
+    choose("Balanced");
+    expect(picks()).toEqual(["Together"]);
+    click("Close");
+    expect(screen.getByDisplayValue("Together")).toBeTruthy();
+    expect(window.location.search).toBe("?installed=1");
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+  });
+
+  it("restores the same shuffled page only for this account and tab", () => {
+    const data = buildPlayLibrary(Array.from({ length: 9 }, (_, i) =>
+      game({ id: "Pick " + i, queueRank: (i + 1) * 1000, ...match })), defaultSettings(), now);
+    const open = (key: string) => {
+      const board = render(<PlayBoard library={data} sessionKey={key} queuePage />);
+      click("Pick for me");
+      return board;
+    };
+    const selected = (name: string) => screen.getByRole("radio", { name, checked: true });
+    const first = open("one");
+    choose("1h");
+    choose("Surprise me");
+    const pageOne = picks();
+    click("Next three");
+    const pageTwo = picks();
+    expect(new Set([...pageOne, ...pageTwo]).size).toBe(6);
+    click("Close");
+    click("Pick for me");
+    expect(selected("Surprise me")).toBeTruthy();
+    expect(picks()).toEqual(pageTwo);
+    first.unmount();
+    const other = open("two");
+    expect(selected("Balanced")).toBeTruthy();
+    expect(selected("30m")).toBeTruthy();
+    other.unmount();
+    const restored = open("one");
+    expect(selected("Surprise me")).toBeTruthy();
+    expect(picks()).toEqual(pageTwo);
+    click("Previous picks");
+    expect(picks()).toEqual(pageOne);
+    restored.unmount();
+    window.sessionStorage.clear();
+    open("one");
+    expect(selected("1h")).toBeTruthy();
+    expect(selected("Balanced")).toBeTruthy();
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+  });
 
   it("hands off to Steam without writing and starts only on explicit request", async () => {
     const data = buildPlayLibrary([

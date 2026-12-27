@@ -21,3 +21,4 @@ Decision records capture durable choices that future sessions should not re-liti
 - `0007-picker-and-queue-context.md` covers Steam shortcuts, explicit changes to saved lists and tab-local return navigation.
 - `0008-queue-and-review.md` covers queue previews, reversible edits and read-only review of differences.
 - `0009-picker-context.md` covers browser preferences, return navigation and the differences between Start, Add and Fill.
+- `0010-picker-intent.md` covers session ranking, explicit intent and repeatable shuffle order.

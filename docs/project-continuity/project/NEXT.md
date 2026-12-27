@@ -6,7 +6,7 @@ After the next scheduled Steam refresh, check the first achievement batch, indep
 
 ## Current Work Mode
 
-Phases 1 through 5C are implemented. Leave the optional record review to the player. Phase 5D remains a proposal to evaluate recommendation quality. Keep future suggestions inside existing workflows unless a dedicated view solves a demonstrated problem.
+Phases 1 through 6B are implemented, including the Phase 5D recommendation audit. Leave optional record review to the player. Ask for feedback on the four picker modes before any further tuning. Keep future suggestions inside existing workflows unless a dedicated view solves a demonstrated problem.
 
 ## Boundaries
 

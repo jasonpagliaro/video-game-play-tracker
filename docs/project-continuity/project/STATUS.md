@@ -20,6 +20,12 @@ The continuity install is documentation and validation only. It does not change 
 
 ## Recently Completed
 
+### December 27, 2026
+
+- Phase 5D compared 21 scenarios on a read-only snapshot of 678 games. Phases 6A and 6B revise session ranking and add Balanced, Continue, Something new and Surprise me. See [decision 0010](DECISIONS/0010-picker-intent.md).
+- Before deployment, compared the new recommendations with `c309386` on identical inputs. All 84 scenario and intent combinations passed eligibility and paging checks across 19,028 returned positions. Balanced and Surprise me retained the full eligible pools. The same two-hour PC candidate ranked eighth with or without its 3.1-hour estimate. The most frequent winner led seven of ten PC and Deck presets, down from ten.
+- All 323 tests, lint and production build passed. An isolated Edge session exercised desktop and 320 and 390 px layouts, including paging, shuffle, canceling a swap, filtered empty results and Bedtime. No database migration or write logic changed.
+
 ### December 26, 2026
 
 - Phase 5C keeps Home and Queue filters through board navigation, labels Sort and separates Start from rotation management. The picker displays removable search and filter chips and returns to the selected title from game details. See [decision 0009](DECISIONS/0009-picker-context.md).

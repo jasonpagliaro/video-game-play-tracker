@@ -8,7 +8,7 @@ When an accepted item does not need a decision record, state that in the `decisi
 
 ## Roadmap for review
 
-Updated December 26, 2026. Phases 5A and 5B cover queue safety and clearer evidence. Phase 5C simplifies choosing a game and returning to the board. Recommendation changes require a separate decision.
+Updated December 27, 2026. Phase 5D evaluated recommendation quality. Phases 6A and 6B correct the ranking and introduce four picker modes.
 
 | Phase | State | Scope |
 | --- | --- | --- |
@@ -28,9 +28,45 @@ Updated December 26, 2026. Phases 5A and 5B cover queue safety and clearer evide
 | 5A | Implemented | [Preview and undo queue changes](#preview-and-undo-queue-changes) |
 | 5B | Implemented | [Review differences without changing games](#review-differences-without-changing-games) |
 | 5C | Implemented | [Simplify duplicated workflows and picker context](#simplify-duplicated-workflows-and-picker-context) |
-| 5D | Proposed | Review recommendation quality after the usability changes |
+| 5D | Completed | [Review recommendation quality](#review-recommendation-quality) |
+| 6A | Implemented | [Correct ranking defects](#correct-ranking-defects) |
+| 6B | Implemented | [Choose a picker intent](#choose-a-picker-intent) |
 
 ## Proposed
+
+No open proposals.
+
+## Implemented
+
+### Choose a picker intent
+
+- title: Choose a picker intent
+- date: 2026-12-27
+- proposer: User
+- problem: One mixed list could not express whether the player wanted to resume a game or try something new.
+- evidence: In the audit snapshot the 30-minute PC pool of 613 contained seven Continue matches and 351 unplayed matches.
+- proposed change: Add Balanced, Continue, Something new and Surprise me with stable pages and explicit reshuffling.
+- affected files: game-picker.tsx, picker-context.ts, play-suggestions.ts, play-board.test.tsx
+- risk level: medium
+- rank: P2
+- input level: user required
+- acceptance criteria: Preserve filters and eligible pins, show honest empty results and restore intent and order after browsing.
+- decision: Implemented with owner approval. See [decision 0010](DECISIONS/0010-picker-intent.md).
+
+### Correct ranking defects
+
+- title: Correct ranking defects
+- date: 2026-12-27
+- proposer: User
+- problem: Total length, old play and forced variety distorted session recommendations.
+- evidence: Removing the estimate for the same game raised its two-hour PC rank from 336 to 47.
+- proposed change: Use independent session evidence, qualify setup assumptions and limit variety to close matches.
+- affected files: play-suggestions.ts, play-filters.ts, play-library.ts, types.ts, repository.ts, picker-intent.test.ts
+- risk level: medium
+- rank: P1
+- input level: user required
+- acceptance criteria: Compare against Phase 5D on the same inputs before release. No excluded games, duplicate picks or edits to saved decisions and order.
+- decision: Implemented with owner approval. See [decision 0010](DECISIONS/0010-picker-intent.md).
 
 ### Review recommendation quality
 
@@ -45,9 +81,7 @@ Updated December 26, 2026. Phases 5A and 5B cover queue safety and clearer evide
 - rank: P3
 - input level: user required
 - acceptance criteria: Explain the shortlist, respect explicit exclusions and leave ranks and personal choices unchanged.
-- decision: Proposed for 5D. Await owner selection.
-
-## Implemented
+- decision: Review completed on December 27, 2026. The owner requested phases 6A and 6B.
 
 ### Simplify duplicated workflows and picker context
 
